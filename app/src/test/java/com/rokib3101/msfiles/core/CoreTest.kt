@@ -1,0 +1,164 @@
+package com.rokib3101.msfiles.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class CoreTest {
+    private fun temp(): File = Files.createTempDirectory("msfiles").toFile()
+    private fun File.file(path: String, text: String = path) =
+        File(this, path).also { it.parentFile!!.mkdirs(); it.writeText(text) }
+    private fun File.dir(path: String) = File(this, path).also { it.mkdirs() }
+
+    @Test fun copySkipKeepsExistingFile() {
+        val t = temp()
+        val src = t.file("a/x.txt", "new")
+        val dest = t.dir("b")
+        t.file("b/x.txt", "old")
+        val r = FileOps(onConflict = { _, _ -> Conflict.SKIP }).copy(listOf(src), dest)
+        assertEquals(1, r.skipped)
+        assertEquals("old", File(dest, "x.txt").readText())
+    }
+
+    @Test fun copyReplaceAndKeepBoth() {
+        val t = temp()
+        val src = t.file("a/x.txt", "new")
+        val dest = t.dir("b")
+        t.file("b/x.txt", "old")
+        FileOps(onConflict = { _, _ -> Conflict.KEEP_BOTH }).copy(listOf(src), dest)
+        assertEquals("new", File(dest, "x (1).txt").readText())
+        FileOps(onConflict = { _, _ -> Conflict.REPLACE }).copy(listOf(src), dest)
+        assertEquals("new", File(dest, "x.txt").readText())
+        assertEquals(2, dest.list()!!.size)
+    }
+
+    @Test fun replaceNeverDestroysFolderWithFile() {
+        val t = temp()
+        val src = t.file("a/item", "file")
+        t.file("b/item/precious.txt", "keep")
+        FileOps(onConflict = { _, _ -> Conflict.REPLACE }).copy(listOf(src), File(t, "b"))
+        assertEquals("keep", File(t, "b/item/precious.txt").readText())
+        assertEquals("file", File(t, "b/item (1)").readText())
+    }
+
+    @Test fun moveMergesFoldersAndKeepsSkippedSource() {
+        val t = temp()
+        t.file("a/d/one.txt", "1")
+        t.file("a/d/two.txt", "new")
+        t.file("b/d/two.txt", "old")
+        val r = FileOps().move(listOf(File(t, "a/d")), File(t, "b"))
+        assertEquals(1, r.skipped)
+        assertEquals("1", File(t, "b/d/one.txt").readText())
+        assertEquals("old", File(t, "b/d/two.txt").readText())
+        assertEquals("new", File(t, "a/d/two.txt").readText())
+        assertTrue(!File(t, "a/d/one.txt").exists())
+    }
+
+    @Test fun cannotMoveFolderIntoItself() {
+        val t = temp()
+        t.file("d/x.txt")
+        val r = FileOps().move(listOf(File(t, "d")), t.dir("d/inner"))
+        assertEquals(FailReason.INTO_ITSELF, r.failures.single().reason)
+        assertTrue(File(t, "d/x.txt").exists())
+    }
+
+    @Test fun copyIntoSameFolderMakesACopyAndMoveDoesNothing() {
+        val t = temp()
+        val f = t.file("x.txt", "data")
+        FileOps(onConflict = { _, _ -> Conflict.REPLACE }).copy(listOf(f), t)
+        assertEquals("data", File(t, "x (1).txt").readText())
+        FileOps().move(listOf(f), t)
+        assertEquals("data", f.readText())
+    }
+
+    @Test fun cancelLeavesNoPartialFile() {
+        val t = temp()
+        val src = t.file("a/big.bin", "x".repeat(2_000_000))
+        val dest = t.dir("c")
+        var cancel = false
+        val r = FileOps(isCancelled = { cancel }, onProgress = { _, _, _ -> cancel = true })
+            .copy(listOf(src), dest)
+        assertTrue(r.cancelled)
+        assertEquals(0, dest.list()!!.size)
+        assertEquals(2_000_000L, src.length())
+    }
+
+    @Test fun deleteRemovesTreeButNotLinkTargets() {
+        val t = temp()
+        t.file("outside/keep.txt")
+        t.file("d/a/b.txt")
+        Files.createSymbolicLink(File(t, "d/link").toPath(), File(t, "outside").toPath())
+        FileOps().delete(listOf(File(t, "d")))
+        assertTrue(!File(t, "d").exists())
+        assertTrue(File(t, "outside/keep.txt").exists())
+    }
+
+    @Test fun renameNeverOverwrites() {
+        val t = temp()
+        val a = t.file("a.txt", "a")
+        t.file("b.txt", "b")
+        assertNull(FileOps.renameTo(a, "b.txt"))
+        assertNull(FileOps.renameTo(a, "../x"))
+        assertEquals("c.txt", FileOps.renameTo(a, "c.txt")!!.name)
+    }
+
+    @Test fun naturalSortWithFoldersFirst() {
+        val t = temp()
+        t.file("file10.txt")
+        t.file("file2.txt")
+        t.dir("zeta")
+        val names = Sorting.sort(t.listFiles()!!.map { Entry.of(it) }, SortBy.NAME, true, Locale.US).map { it.name }
+        assertEquals(listOf("zeta", "file2.txt", "file10.txt"), names)
+    }
+
+    @Test fun zipRoundTripAndSelectedExtract() {
+        val t = temp()
+        t.file("src/docs/a.txt", "A")
+        t.file("src/docs/বাংলা.txt", "B")
+        val zip = ZipOps.create(listOf(File(t, "src/docs")), File(t, "out.zip"))!!
+        val all = ZipOps.extract(zip, t)!!
+        assertEquals("B", File(all, "docs/বাংলা.txt").readText())
+        val some = ZipOps.extract(zip, t, selected = setOf("docs/a.txt"))!!
+        assertEquals("out (1)", some.name)
+        assertEquals(listOf("a.txt"), File(some, "docs").list()!!.toList())
+    }
+
+    private fun zipOf(file: File, name: String, content: String) {
+        ZipOutputStream(file.outputStream()).use {
+            it.putNextEntry(ZipEntry(name)); it.write(content.toByteArray()); it.closeEntry()
+        }
+    }
+
+    @Test fun zipSlipAndOversizeAreRejected() {
+        val t = temp()
+        val evil = File(t, "evil.zip")
+        zipOf(evil, "../escaped.txt", "bad")
+        assertTrue(runCatching { ZipOps.extract(evil, t) }.isFailure)
+        assertTrue(!File(t, "escaped.txt").exists())
+        assertTrue(!File(t, "evil").exists())
+        val big = File(t, "big.zip")
+        zipOf(big, "a.txt", "0123456789")
+        assertTrue(runCatching { ZipOps.extract(big, t, maxBytes = 5) }.isFailure)
+        assertTrue(!File(t, "big").exists())
+    }
+
+    @Test fun scanAndSearch() {
+        val t = temp()
+        t.file("p/photo.jpg", "x".repeat(100))
+        t.file("song.mp3", "x".repeat(10))
+        t.file(".hidden/secret.txt")
+        val report = Scanner.scan(t, largeThreshold = 50)
+        assertEquals(100L, report.categorySizes[Category.IMAGE])
+        assertEquals(listOf("photo.jpg"), report.largeFiles.map { it.name })
+        assertEquals(2, report.recentFiles.size)
+        assertEquals(1, Scanner.search(t, "PHOTO", category = Category.IMAGE).size)
+        assertEquals(0, Scanner.search(t, "secret").size)
+        assertEquals(1, Scanner.search(t, "secret", includeHidden = true).size)
+    }
+}

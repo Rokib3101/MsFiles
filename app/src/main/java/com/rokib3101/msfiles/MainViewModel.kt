@@ -1,0 +1,235 @@
+package com.rokib3101.msfiles
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.rokib3101.msfiles.core.FileOps
+import com.rokib3101.msfiles.core.Category
+import com.rokib3101.msfiles.core.FileTypes
+import com.rokib3101.msfiles.core.ScanReport
+import com.rokib3101.msfiles.core.Scanner
+import com.rokib3101.msfiles.core.ZipOps
+import com.rokib3101.msfiles.data.Device
+import com.rokib3101.msfiles.data.Prefs
+import com.rokib3101.msfiles.data.Settings
+import com.rokib3101.msfiles.data.Volume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class Tab { HOME, BROWSE, SETTINGS }
+
+/** A full-screen page shown on top of the tabs. */
+sealed interface Page {
+    data class Image(val file: File) : Page
+    data class Media(val file: File, val audio: Boolean) : Page
+    data class Pdf(val file: File) : Page
+    data class Text(val file: File) : Page
+    data class Zip(val file: File) : Page
+    data class Search(val root: File) : Page
+    data object Large : Page
+    data object Recent : Page
+}
+
+data class Clipboard(val files: List<File>, val move: Boolean)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = Prefs(app)
+    val operations = (app as MsFilesApp).operations
+
+    var settings by mutableStateOf(prefs.load())
+        private set
+    var hasAccess by mutableStateOf(false)
+        private set
+    var volumes by mutableStateOf(listOf<Volume>())
+        private set
+    var tab by mutableStateOf(Tab.HOME)
+    var directory by mutableStateOf<File?>(null)
+        private set
+    var selection by mutableStateOf(setOf<File>())
+    var clipboard by mutableStateOf<Clipboard?>(null)
+    var shared by mutableStateOf(listOf<Uri>())
+    val pages = mutableStateListOf<Page>()
+    val scrollStates = HashMap<String, LazyGridState>()
+
+    var report by mutableStateOf<ScanReport?>(null)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    var largeThreshold by mutableStateOf(50L * 1024 * 1024)
+        private set
+    private var scanJob: Job? = null
+
+    fun update(change: (Settings) -> Settings) {
+        settings = change(settings)
+        prefs.save(settings)
+    }
+
+    fun refreshAccess() {
+        val context = getApplication<Application>()
+        hasAccess = Device.hasAccess(context)
+        if (!hasAccess) return
+        volumes = Device.volumes(context)
+        val current = directory
+        if (current == null || !current.isDirectory) directory = volumes.first().root
+    }
+
+    fun volumeOf(file: File): Volume? =
+        volumes.filter { FileOps.isInside(file, it.root) }.maxByOrNull { it.root.path.length }
+
+    fun openFolder(folder: File) {
+        directory = folder
+        selection = emptySet()
+        pages.clear()
+        tab = Tab.BROWSE
+    }
+
+    /** True if the back press was used inside the app. */
+    fun back(): Boolean {
+        if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
+        if (selection.isNotEmpty()) { selection = emptySet(); return true }
+        val current = directory
+        if (tab == Tab.BROWSE && current != null && volumes.none { it.root == current }) {
+            current.parentFile?.let { directory = it; return true }
+        }
+        if (tab != Tab.HOME) { tab = Tab.HOME; return true }
+        return false
+    }
+
+    fun toggle(file: File) {
+        selection = if (file in selection) selection - file else selection + file
+    }
+
+    fun open(file: File) {
+        if (!file.exists()) { operations.changed(); return }
+        if (file.isDirectory) { openFolder(file); return }
+        val page = when {
+            FileTypes.category(file.name) == Category.IMAGE -> Page.Image(file)
+            FileTypes.category(file.name) == Category.VIDEO -> Page.Media(file, audio = false)
+            FileTypes.category(file.name) == Category.AUDIO -> Page.Media(file, audio = true)
+            FileTypes.isPdf(file) -> Page.Pdf(file)
+            FileTypes.isZip(file) -> Page.Zip(file)
+            FileTypes.isText(file) -> Page.Text(file)
+            else -> null
+        }
+        if (page != null) pages.add(page) else openExternally(file)
+    }
+
+    fun openExternally(file: File) {
+        if (!Device.openWith(getApplication(), file)) say(R.string.no_app)
+    }
+
+    fun share(files: List<File>) {
+        if (!Device.share(getApplication(), files)) say(R.string.no_app)
+    }
+
+    fun say(id: Int, vararg args: Any) {
+        operations.notify(getApplication<Application>().getString(id, *args))
+    }
+
+    fun create(name: String, isFolder: Boolean) {
+        val folder = directory ?: return
+        val target = File(folder, name.trim())
+        val ok = FileOps.isValidName(name.trim()) && !target.exists() &&
+            runCatching { if (isFolder) target.mkdir() else target.createNewFile() }.getOrDefault(false)
+        if (ok) { operations.scanMedia(listOf(target)); operations.changed() } else say(R.string.error_name)
+    }
+
+    fun rename(file: File, name: String) {
+        val renamed = FileOps.renameTo(file, name.trim())
+        if (renamed == null) {
+            say(R.string.error_name)
+        } else {
+            operations.scanMedia(listOf(file, renamed))
+            if (file.path in settings.favorites) {
+                update { it.copy(favorites = it.favorites - file.path + renamed.path) }
+            }
+            selection = emptySet()
+            operations.changed()
+        }
+    }
+
+    fun paste() {
+        val clip = clipboard ?: return
+        val folder = directory ?: return
+        if (operations.transfer(clip.files, folder, clip.move)) clipboard = null
+    }
+
+    fun delete(files: List<File>) {
+        if (operations.delete(files)) selection = emptySet()
+    }
+
+    fun compress(files: List<File>) {
+        val folder = directory ?: return
+        val base = if (files.size == 1) files[0].nameWithoutExtension.ifBlank { "archive" } else "archive"
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            val made = ZipOps.create(files, File(folder, "$base.zip"), isCancelled) { progress(it, null) }
+            if (made != null) {
+                operations.scanMedia(listOf(made))
+                operations.notify(context.getString(R.string.archive_saved, made.name))
+            }
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun extract(zip: File, entries: Set<String>?) {
+        val parent = zip.parentFile ?: return
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            try {
+                val folder = ZipOps.extract(zip, parent, entries, isCancelled = isCancelled) {
+                    progress(it, null)
+                }
+                if (folder != null) {
+                    operations.scanMedia(folder.walkTopDown().filter { it.isFile }.take(500).toList())
+                    operations.notify(context.getString(R.string.archive_saved, folder.name))
+                }
+            } catch (e: Exception) {
+                operations.notify(context.getString(R.string.error_archive))
+            }
+        }
+        if (started) { pages.clear(); openFolder(parent) }
+    }
+
+    fun saveShared() {
+        val folder = directory ?: return
+        val uris = shared
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            var done = 0
+            var failed = 0
+            uris.forEach { uri ->
+                if (isCancelled()) return@forEach
+                runCatching { Device.saveShared(context, uri, folder, isCancelled) }
+                    .onSuccess { file -> if (file != null) { done++; progress(file.name, null); operations.scanMedia(listOf(file)) } }
+                    .onFailure { failed++ }
+            }
+            operations.notify(context.getString(R.string.result, done, 0, failed))
+        }
+        if (started) shared = emptyList()
+    }
+
+    fun scan(threshold: Long = largeThreshold) {
+        largeThreshold = threshold
+        val root = volumes.firstOrNull()?.root ?: return
+        scanJob?.cancel()
+        scanning = true
+        scanJob = viewModelScope.launch {
+            report = withContext(Dispatchers.IO) {
+                Scanner.scan(root, threshold) { !isActive }.also { ensureActive() }
+            }
+            scanning = false
+        }
+    }
+}

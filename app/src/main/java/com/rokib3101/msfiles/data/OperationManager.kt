@@ -1,0 +1,131 @@
+package com.rokib3101.msfiles.data
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import com.rokib3101.msfiles.R
+import com.rokib3101.msfiles.core.Conflict
+import com.rokib3101.msfiles.core.FailReason
+import com.rokib3101.msfiles.core.FileOps
+import com.rokib3101.msfiles.core.OpResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+data class Progress(val current: String = "", val fraction: Float? = null)
+
+data class ConflictRequest(
+    val name: String,
+    val answer: CompletableDeferred<Pair<Conflict, Boolean>>
+)
+
+/** Runs one file operation at a time and reports its state to the screen. */
+class OperationManager(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _progress = MutableStateFlow<Progress?>(null)
+    val progress = _progress.asStateFlow()
+    private val _conflict = MutableStateFlow<ConflictRequest?>(null)
+    val conflict = _conflict.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
+    /** Increases after every change so lists know to reload. */
+    private val _revision = MutableStateFlow(0)
+    val revision = _revision.asStateFlow()
+
+    @Volatile private var cancelled = false
+
+    val busy get() = _progress.value != null
+
+    fun notify(text: String) { _message.value = text }
+    fun messageShown() { _message.value = null }
+    fun changed() { _revision.value++ }
+
+    fun cancel() {
+        cancelled = true
+        _conflict.value?.answer?.complete(Conflict.CANCEL to false)
+    }
+
+    /** Returns false if another operation is already running. */
+    @Synchronized
+    fun run(block: (isCancelled: () -> Boolean, progress: (String, Float?) -> Unit) -> Unit): Boolean {
+        if (busy) return false
+        cancelled = false
+        _progress.value = Progress()
+        scope.launch {
+            var last = 0L
+            try {
+                block({ cancelled }) { name, fraction ->
+                    val now = System.currentTimeMillis()
+                    if (now - last > 80) {
+                        last = now
+                        _progress.value = Progress(name, fraction)
+                    }
+                }
+            } catch (e: Exception) {
+                notify(context.getString(R.string.error_generic))
+            } finally {
+                _conflict.value = null
+                _progress.value = null
+                changed()
+            }
+        }
+        return true
+    }
+
+    fun transfer(sources: List<File>, destination: File, move: Boolean) =
+        run { isCancelled, progress ->
+            var forAll: Conflict? = null
+            val ops = FileOps(
+                isCancelled = isCancelled,
+                onProgress = { done, total, name ->
+                    progress(name, if (total > 0) done.toFloat() / total else null)
+                },
+                onConflict = { _, target ->
+                    forAll ?: runBlocking {
+                        val request = ConflictRequest(target.name, CompletableDeferred())
+                        _conflict.value = request
+                        if (isCancelled()) request.answer.complete(Conflict.CANCEL to false)
+                        val (choice, all) = request.answer.await()
+                        _conflict.value = null
+                        if (all) forAll = choice
+                        choice
+                    }
+                }
+            )
+            report(if (move) ops.move(sources, destination) else ops.copy(sources, destination))
+        }
+
+    fun delete(files: List<File>) = run { isCancelled, progress ->
+        val ops = FileOps(
+            isCancelled = isCancelled,
+            onProgress = { done, total, name -> progress(name, done.toFloat() / total) }
+        )
+        report(ops.delete(files))
+    }
+
+    fun scanMedia(files: List<File>) {
+        if (files.isEmpty()) return
+        MediaScannerConnection.scanFile(context, files.map { it.path }.toTypedArray(), null, null)
+    }
+
+    private fun report(result: OpResult) {
+        scanMedia(result.touched)
+        val reason = result.failures.firstOrNull()?.reason
+        notify(
+            when {
+                reason == FailReason.NO_SPACE -> context.getString(R.string.error_no_space)
+                reason == FailReason.INTO_ITSELF -> context.getString(R.string.error_into_itself)
+                result.cancelled -> context.getString(R.string.op_cancelled)
+                else -> context.getString(
+                    R.string.result, result.done, result.skipped, result.failures.size
+                )
+            }
+        )
+    }
+}
