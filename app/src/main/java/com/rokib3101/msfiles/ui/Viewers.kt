@@ -68,6 +68,9 @@ private fun FileActions(model: MainViewModel, file: File) {
     Action(Icons.Filled.Share, R.string.share) { model.share(listOf(file)) }
     Action(Icons.Filled.OpenInNew, R.string.open_with) { model.openExternally(file) }
     Action(Icons.Filled.Info, R.string.details) { details = true }
+    if (FileTypes.isPdf(file) || FileTypes.isText(file)) {
+        Action(Icons.Filled.MenuBook, R.string.reading_mode) { model.read(file) }
+    }
     if (details) DetailsDialog(file) { details = false }
 }
 
@@ -108,16 +111,16 @@ fun ImageViewer(model: MainViewModel, start: File) {
 }
 
 @Composable
-private fun ZoomableImage(file: File, rotation: Float, onZoom: (Boolean) -> Unit) {
-    var scale by remember(file) { mutableStateOf(1f) }
-    var offset by remember(file) { mutableStateOf(Offset.Zero) }
+fun ZoomableImage(source: Any, rotation: Float, onZoom: (Boolean) -> Unit) {
+    var scale by remember(source) { mutableStateOf(1f) }
+    var offset by remember(source) { mutableStateOf(Offset.Zero) }
     val report by rememberUpdatedState(onZoom)
     AsyncImage(
-        model = file,
-        contentDescription = file.name,
+        model = source,
+        contentDescription = (source as? File)?.name,
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize().clipToBounds()
-            .pointerInput(file) {
+            .pointerInput(source) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     do {
@@ -147,7 +150,7 @@ private fun ZoomableImage(file: File, rotation: Float, onZoom: (Boolean) -> Unit
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun MediaViewer(model: MainViewModel, file: File, audio: Boolean) {
+fun VideoViewer(model: MainViewModel, file: File) {
     val context = LocalContext.current
     var failed by remember(file) { mutableStateOf(false) }
     var speed by remember(file) { mutableStateOf(1f) }
@@ -155,7 +158,7 @@ fun MediaViewer(model: MainViewModel, file: File, audio: Boolean) {
         ExoPlayer.Builder(context).build().apply {
             val attributes = AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
-                .setContentType(if (audio) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build()
             setAudioAttributes(attributes, true)
             setHandleAudioBecomingNoisy(true)
@@ -169,7 +172,6 @@ fun MediaViewer(model: MainViewModel, file: File, audio: Boolean) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { failed = true }
         }
-        // Background playback is planned for a later version.
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) player.pause()
         }
@@ -190,12 +192,7 @@ fun MediaViewer(model: MainViewModel, file: File, audio: Boolean) {
                     factory = { PlayerView(it) },
                     update = {
                         it.player = player
-                        it.keepScreenOn = !audio
-                        if (audio) {
-                            it.controllerShowTimeoutMs = 0
-                            it.controllerHideOnTouch = false
-                            it.showController()
-                        }
+                        it.keepScreenOn = true
                     },
                     onRelease = { it.player = null },
                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -213,7 +210,7 @@ fun MediaViewer(model: MainViewModel, file: File, audio: Boolean) {
     }
 }
 
-private class PdfDocument(file: File) {
+class PdfDocument(file: File) {
     private val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     private val renderer = try {
         PdfRenderer(descriptor)
@@ -326,6 +323,7 @@ fun TextViewer(model: MainViewModel, file: File) {
             Action(Icons.Filled.TextDecrease, R.string.text_smaller, enabled = fontSize > 10) { fontSize -= 2 }
             Action(Icons.Filled.TextIncrease, R.string.text_bigger, enabled = fontSize < 35) { fontSize += 2 }
             Action(Icons.Filled.WrapText, R.string.word_wrap) { wrap = !wrap }
+            Action(Icons.Filled.MenuBook, R.string.reading_mode) { model.read(file) }
             Action(Icons.Filled.OpenInNew, R.string.open_with) { model.openExternally(file) }
         }
     ) {

@@ -1,10 +1,18 @@
 # Ms Files
 
-An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.0.0.
+An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.1.0.
 Kotlin, Jetpack Compose, Material 3. Android 8.0 (API 26) and newer, targets API 36.
 
-**Status:** the file-handling logic (`core/`) is covered by 13 tests that passed.
-The Android app itself has **not yet been compiled or run**. The first build may report errors.
+**Status:** the file-handling logic (`core/`) is covered by 19 tests that passed.
+The 1.1 app code has **not yet been compiled or run**.
+
+## New in 1.1
+Recycle bin, duplicate finder, background audio with notification controls, reading mode for text and PDF files,
+rename several files at once, grid columns, AMOLED black theme, accent colors, and Arabic interface.
+
+## Installing over 1.0
+Debug APKs built on GitHub are signed with a new key each time, so Android may refuse to update.
+If it does, uninstall the old app first. Your files are not affected; app settings and favorites are reset.
 
 ## Build it
 
@@ -23,36 +31,37 @@ The Android app itself has **not yet been compiled or run**. The first build may
 If a build fails, copy the error text and send it back so it can be fixed.
 
 ## Test on your phone first, with copies of files
-Deleting is permanent in this version. Try these with unimportant copies:
-
-- [ ] Grant access, then browse internal storage (and SD card / USB if you have one)
-- [ ] Create, rename, copy, move, delete
-- [ ] Paste a file where the same name exists: try Keep both, Replace, Skip
-- [ ] Cancel a large copy
-- [ ] Compress a folder, then extract it
-- [ ] Open an image, video, audio file, PDF and text file (Bengali and Arabic)
-- [ ] Share a file to another app, and share from another app into Ms Files
-- [ ] Switch the phone language to Bengali, and try dark theme
+- [ ] Everything you tried in 1.0: browse, copy, move, rename, compress, extract, open, share
+- [ ] Delete to the recycle bin, restore, empty the bin (also on an SD card)
+- [ ] Find duplicates, select one copy, delete, then restore it
+- [ ] Play audio, leave the app, use the notification controls, then swipe the app away
+- [ ] Reading mode with an Arabic text file and a PDF; close it and use "Continue reading"
+- [ ] Rename several files and check the preview matches the result
+- [ ] Switch the phone language to Arabic and Bengali; try AMOLED black
 
 ## How to use
-- Long-press a file to select it.
+- Long-press a file to select it. Reading mode and batch rename are in the selection menu.
+- Delete offers the recycle bin by default; tick "Delete permanently" to skip it.
+- Recycle bin and Duplicate files are on the Home screen.
 - In search and recent results, long-press to open the file's folder.
-- In Large files, long-press to select, then delete.
 
-## Limits in version 1.0
-- Keep the app open during long copies; Android may stop it in the background.
+## Limits
+- Keep the app open during long copies and duplicate scans; Android may stop them in the background.
+- The recycle bin works where the app can create a folder at the top of the storage. Elsewhere the file is
+  kept and you are told; nothing is deleted permanently without your choice.
+- Items in the bin still use space until it is emptied.
+- Reading mode shows your own files; no Quran or other religious text is included. For PDFs it turns pages
+  right to left. Text files must be UTF-8 or UTF-16.
 - USB drives appear only if the phone makes them readable as storage.
 - `Android/data` and `Android/obb` are blocked by Android.
-- APK files can be browsed and shared, but the app does not request permission to install them.
-- No undo, recycle bin, duplicate finder, background audio, batch rename or locked folder yet.
-- Password-protected ZIP files are not supported.
+- No locked folder or password-protected ZIP yet.
 
 ## Publishing on Google Play
 - "All files access" needs the Permissions Declaration Form in Play Console and Google's approval.
   File management is a permitted use. Describe the file manager function clearly in the store listing.
 - Sign a release build with your own key, and keep that key safe.
 - Publish `PRIVACY.md` at a public URL after adding your contact email.
-- Ask a fluent reader to review the Bengali text in `res/values-bn/strings.xml`.
+- Ask fluent readers to review the Bengali and Arabic text in `res/values-bn` and `res/values-ar`.
 
 ## Layout
     app/src/main/java/com/rokib3101/msfiles/

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -165,7 +166,7 @@ fun PageScaffold(
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { Action(Icons.Filled.ArrowBack, R.string.back, onClick = onBack) },
+            navigationIcon = { Action(Icons.AutoMirrored.Filled.ArrowBack, R.string.back, onClick = onBack) },
             actions = { actions() }
         )
     }) { padding ->
@@ -212,15 +213,28 @@ fun NameDialog(title: Int, initial: String, onDismiss: () -> Unit, onDone: (Stri
     )
 }
 
+/** [onConfirm] receives true for permanent deletion, false for the recycle bin. */
 @Composable
-fun DeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun DeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: (permanent: Boolean) -> Unit) {
+    var permanent by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete_title, count)) },
-        text = { Text(stringResource(R.string.delete_warning)) },
+        text = {
+            Column {
+                Text(stringResource(if (permanent) R.string.delete_warning else R.string.trash_note))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(permanent, { permanent = it })
+                    Text(stringResource(R.string.delete_forever))
+                }
+            }
+        },
         confirmButton = {
-            TextButton(onClick = { onDismiss(); onConfirm() }) {
-                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { onDismiss(); onConfirm(permanent) }) {
+                Text(
+                    stringResource(if (permanent) R.string.delete_forever else R.string.move_to_bin),
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }

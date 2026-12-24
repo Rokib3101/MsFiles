@@ -161,4 +161,77 @@ class CoreTest {
         assertEquals(0, Scanner.search(t, "secret").size)
         assertEquals(1, Scanner.search(t, "secret", includeHidden = true).size)
     }
+
+    @Test fun trashAndRestoreNeverOverwrite() {
+        val t = temp()
+        val f = t.file("docs/a.txt", "one")
+        assertTrue(Trash.moveToTrash(f, t))
+        assertTrue(!f.exists())
+        t.file("docs/a.txt", "two")
+        val restored = Trash.restore(Trash.list(t).single())!!
+        assertEquals("a (1).txt", restored.name)
+        assertEquals("one", restored.readText())
+        assertEquals("two", f.readText())
+        assertEquals(0, Trash.list(t).size)
+    }
+
+    @Test fun trashRefusesRootAndItself() {
+        val t = temp()
+        t.file("a.txt")
+        assertTrue(!Trash.moveToTrash(t, t))
+        assertTrue(Trash.moveToTrash(File(t, "a.txt"), t))
+        assertTrue(!Trash.moveToTrash(Trash.dir(t), t))
+        assertTrue(!Trash.moveToTrash(Trash.list(t).single().file, t))
+        assertEquals(0, Scanner.search(t, "a.txt", includeHidden = true).size)
+    }
+
+    @Test fun trashIgnoresTamperedRecords() {
+        val t = temp()
+        val volume = t.dir("volume")
+        Trash.moveToTrash(volume.file("a.txt"), volume)
+        val item = Trash.list(volume).single().copy(originalPath = File(t, "outside.txt").path)
+        assertNull(Trash.restore(item))
+        assertTrue(item.file.exists())
+    }
+
+    @Test fun purgeRemovesOnlyOldItems() {
+        val t = temp()
+        val day = 86_400_000L
+        Trash.moveToTrash(t.file("old.txt"), t, now = 0)
+        Trash.moveToTrash(t.file("new.txt"), t, now = 40 * day)
+        assertEquals(0, Trash.purge(t, days = 0, now = 41 * day))
+        assertEquals(1, Trash.purge(t, days = 30, now = 41 * day))
+        assertEquals("new.txt", Trash.list(t).single().file.name)
+    }
+
+    @Test fun duplicatesNeedIdenticalContentAndKeepOne() {
+        val t = temp()
+        val head = "h".repeat(70_000)
+        val tail = "t".repeat(70_000)
+        val a = t.file("a.bin", head + "1" + tail)
+        val b = t.file("x/b.bin", head + "1" + tail)
+        t.file("c.bin", head + "2" + tail) // same size and ends, different middle
+        val groups = Duplicates.find(t)
+        assertEquals(setOf(a, b), groups.single().copies.map { it.file }.toSet())
+        assertEquals(setOf<File>(), Duplicates.safeToDelete(groups, setOf(a, b)))
+        assertEquals(setOf(b), Duplicates.safeToDelete(groups, setOf(b)))
+        a.writeText("changed")
+        assertEquals(setOf<File>(), Duplicates.safeToDelete(groups, setOf(b)))
+    }
+
+    @Test fun batchRenameSwapsSafelyAndRejectsClashes() {
+        val t = temp()
+        val two = t.file("p 02.txt", "was two")
+        val one = t.file("p 01.txt", "was one")
+        val options = RenameOptions(newName = "p", numbering = true)
+        assertEquals(2, BatchRename.apply(BatchRename.plan(listOf(two, one), options))!!.size)
+        assertEquals("was two", File(t, "p 01.txt").readText())
+        assertEquals("was one", File(t, "p 02.txt").readText())
+        t.file("new_p 01.txt", "other")
+        val blocked = BatchRename.plan(listOf(File(t, "p 01.txt")), RenameOptions(prefix = "new_"))
+        assertTrue(!blocked.single().ok)
+        assertNull(BatchRename.apply(blocked))
+        val same = BatchRename.plan(listOf(File(t, "p 01.txt"), File(t, "p 02.txt")), RenameOptions(newName = "z"))
+        assertTrue(same.none { it.ok })
+    }
 }

@@ -10,13 +10,20 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rokib3101.msfiles.core.FileOps
+import com.rokib3101.msfiles.core.BatchRename
 import com.rokib3101.msfiles.core.Category
+import com.rokib3101.msfiles.core.DuplicateGroup
+import com.rokib3101.msfiles.core.Duplicates
+import com.rokib3101.msfiles.core.RenameStep
+import com.rokib3101.msfiles.core.Trash
+import com.rokib3101.msfiles.core.TrashItem
 import com.rokib3101.msfiles.core.FileTypes
 import com.rokib3101.msfiles.core.ScanReport
 import com.rokib3101.msfiles.core.Scanner
 import com.rokib3101.msfiles.core.ZipOps
 import com.rokib3101.msfiles.data.Device
 import com.rokib3101.msfiles.data.Prefs
+import com.rokib3101.msfiles.data.ReadingPositions
 import com.rokib3101.msfiles.data.Settings
 import com.rokib3101.msfiles.data.Volume
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +46,9 @@ sealed interface Page {
     data class Search(val root: File) : Page
     data object Large : Page
     data object Recent : Page
+    data class Reader(val file: File) : Page
+    data object RecycleBin : Page
+    data object DuplicateFiles : Page
 }
 
 data class Clipboard(val files: List<File>, val move: Boolean)
@@ -70,6 +80,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var scanJob: Job? = null
 
+    var trashItems by mutableStateOf(listOf<TrashItem>())
+        private set
+    var duplicates by mutableStateOf<List<DuplicateGroup>?>(null)
+        private set
+    var duplicateProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    private var duplicateJob: Job? = null
+    val reading = ReadingPositions(app)
+
     fun update(change: (Settings) -> Settings) {
         settings = change(settings)
         prefs.save(settings)
@@ -82,6 +101,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         volumes = Device.volumes(context)
         val current = directory
         if (current == null || !current.isDirectory) directory = volumes.first().root
+        val days = settings.trashDays
+        if (days > 0 && !operations.busy) {
+            val roots = volumes.map { it.root }
+            viewModelScope.launch(Dispatchers.IO) { roots.forEach { Trash.purge(it, days) } }
+        }
     }
 
     fun volumeOf(file: File): Volume? =
@@ -165,8 +189,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (operations.transfer(clip.files, folder, clip.move)) clipboard = null
     }
 
-    fun delete(files: List<File>) {
-        if (operations.delete(files)) selection = emptySet()
+    fun delete(files: List<File>, permanent: Boolean) {
+        val roots = volumes.map { it.root }
+        val started = if (permanent) {
+            operations.delete(files)
+        } else {
+            operations.trash(files) { file ->
+                roots.filter { FileOps.isInside(file, it) }.maxByOrNull { it.path.length }
+            }
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun loadTrash() {
+        val roots = volumes.map { it.root }
+        viewModelScope.launch {
+            trashItems = withContext(Dispatchers.IO) {
+                roots.flatMap { Trash.list(it) }.sortedByDescending { it.deletedAt }
+            }
+        }
+    }
+
+    fun findDuplicates(volume: File) {
+        duplicateJob?.cancel()
+        duplicates = null
+        duplicateProgress = 0 to 0
+        duplicateJob = viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                Duplicates.find(volume, { !isActive }) { done, total -> duplicateProgress = done to total }
+            }
+            ensureActive()
+            duplicates = found
+            duplicateProgress = null
+        }
+    }
+
+    fun cancelDuplicates() {
+        duplicateJob?.cancel()
+        duplicateProgress = null
+    }
+
+    /** Re-checks the files on disk first, so the last copy of anything is never removed. */
+    fun deleteDuplicates(selected: Set<File>, permanent: Boolean) {
+        val groups = duplicates ?: return
+        viewModelScope.launch {
+            val safe = withContext(Dispatchers.IO) { Duplicates.safeToDelete(groups, selected) }
+            if (safe.size < selected.size) say(R.string.keep_one)
+            if (safe.isNotEmpty()) delete(safe.toList(), permanent)
+        }
+    }
+
+    fun batchRename(steps: List<RenameStep>) {
+        val context = getApplication<Application>()
+        val started = operations.run { _, _ ->
+            val renamed = BatchRename.apply(steps)
+            if (renamed == null) {
+                operations.notify(context.getString(R.string.error_name))
+            } else {
+                operations.scanMedia(steps.map { it.file } + renamed)
+                operations.notify(context.getString(R.string.result, renamed.size, 0, 0))
+            }
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun read(file: File) {
+        if (file.isFile) pages.add(Page.Reader(file)) else say(R.string.error_open)
     }
 
     fun compress(files: List<File>) {

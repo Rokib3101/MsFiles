@@ -23,7 +23,7 @@ object Scanner {
             val children = dir.listFiles() ?: continue
             for (child in children) {
                 if (isCancelled()) return
-                if (FileOps.isLink(child)) continue
+                if (FileOps.isLink(child) || child.name == Trash.DIR) continue
                 val hidden = parentHidden || child.name.startsWith(".")
                 if (hidden && !includeHidden) continue
                 if (!visit(child, hidden)) return

@@ -148,5 +148,7 @@ fun LargeFilesPage(model: MainViewModel) {
             }
         }
     }
-    if (deleting) DeleteDialog(selected.size, { deleting = false }) { model.delete(selected); chosen = emptySet() }
+    if (deleting) {
+        DeleteDialog(selected.size, { deleting = false }) { model.delete(selected, it); chosen = emptySet() }
+    }
 }

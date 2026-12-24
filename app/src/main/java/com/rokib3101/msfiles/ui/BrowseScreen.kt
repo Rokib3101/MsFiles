@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,8 @@ import com.rokib3101.msfiles.MainViewModel
 import com.rokib3101.msfiles.Page
 import com.rokib3101.msfiles.R
 import com.rokib3101.msfiles.core.Entry
+import com.rokib3101.msfiles.core.FileTypes
+import com.rokib3101.msfiles.core.Trash
 import com.rokib3101.msfiles.core.SortBy
 import com.rokib3101.msfiles.core.Sorting
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +44,7 @@ fun BrowseScreen(model: MainViewModel) {
     ) {
         value = withContext(Dispatchers.IO) {
             val entries = directory.listFiles()?.filter {
-                !it.name.startsWith(".msfiles-") && (settings.showHidden || !it.name.startsWith("."))
+                !it.name.startsWith(".msfiles-") && it.name != Trash.DIR && (settings.showHidden || !it.name.startsWith("."))
             }?.map { Entry.of(it) }
             Listing(directory, entries?.let { Sorting.sort(it, settings.sortBy, settings.ascending) })
         }
@@ -65,7 +68,11 @@ fun BrowseScreen(model: MainViewModel) {
                 else -> {
                     val state = model.scrollStates.getOrPut(directory.path) { LazyGridState() }
                     LazyVerticalGrid(
-                        columns = if (settings.grid) GridCells.Adaptive(104.dp) else GridCells.Fixed(1),
+                        columns = when {
+                            !settings.grid -> GridCells.Fixed(1)
+                            settings.columns > 0 -> GridCells.Fixed(settings.columns)
+                            else -> GridCells.Adaptive(104.dp)
+                        },
                         state = state,
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -152,7 +159,7 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         },
-        navigationIcon = { Action(Icons.Filled.ArrowBack, R.string.back) { model.back() } },
+        navigationIcon = { Action(Icons.AutoMirrored.Filled.ArrowBack, R.string.back) { model.back() } },
         actions = {
             Action(Icons.Filled.Search, R.string.search) { model.pages.add(Page.Search(directory)) }
             Action(
@@ -227,6 +234,7 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<File?>(null) }
+    var batch by remember { mutableStateOf<List<File>?>(null) }
     var details by remember { mutableStateOf<File?>(null) }
 
     fun hold(move: Boolean) {
@@ -249,10 +257,18 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
                         MenuItem(R.string.share) { menu = false; model.share(files) }
                     }
                     MenuItem(R.string.compress) { menu = false; model.compress(files) }
+                    if (files.size > 1) {
+                        MenuItem(R.string.batch_rename) { menu = false; batch = files }
+                    }
                     if (single != null) {
                         MenuItem(R.string.rename) { menu = false; renaming = single }
                         if (single.isFile) {
                             MenuItem(R.string.open_with) { menu = false; model.openExternally(single) }
+                        }
+                        if (FileTypes.isPdf(single) || FileTypes.isText(single)) {
+                            MenuItem(R.string.reading_mode) {
+                                menu = false; model.selection = emptySet(); model.read(single)
+                            }
                         }
                         MenuItem(R.string.details) { menu = false; details = single }
                         MenuItem(R.string.copy_path) {
@@ -263,7 +279,8 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
             }
         }
     )
-    if (deleting) DeleteDialog(files.size, { deleting = false }) { model.delete(files) }
+    if (deleting) DeleteDialog(files.size, { deleting = false }) { model.delete(files, it) }
+    batch?.let { BatchRenameDialog(model, it) { batch = null } }
     renaming?.let { file ->
         NameDialog(R.string.rename, file.name, onDismiss = { renaming = null }) { model.rename(file, it) }
     }

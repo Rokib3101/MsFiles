@@ -7,6 +7,8 @@ import com.rokib3101.msfiles.core.Conflict
 import com.rokib3101.msfiles.core.FailReason
 import com.rokib3101.msfiles.core.FileOps
 import com.rokib3101.msfiles.core.OpResult
+import com.rokib3101.msfiles.core.Trash
+import com.rokib3101.msfiles.core.TrashItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +109,47 @@ class OperationManager(private val context: Context) {
             onProgress = { done, total, name -> progress(name, done.toFloat() / total) }
         )
         report(ops.delete(files))
+    }
+
+    /** [volumeOf] gives the storage root whose recycle bin a file belongs to. */
+    fun trash(files: List<File>, volumeOf: (File) -> File?) = run { isCancelled, progress ->
+        var done = 0
+        var failed = 0
+        for (file in files) {
+            if (isCancelled()) break
+            progress(file.name, (done + failed).toFloat() / files.size)
+            val volume = volumeOf(file)
+            if (volume != null && Trash.moveToTrash(file, volume)) done++ else failed++
+        }
+        scanMedia(files)
+        // Never fall back to permanent deletion on our own.
+        notify(
+            if (failed > 0) context.getString(R.string.trash_failed, failed)
+            else context.getString(R.string.trash_done, done)
+        )
+    }
+
+    fun restore(items: List<TrashItem>) = run { isCancelled, progress ->
+        var done = 0
+        var failed = 0
+        for (item in items) {
+            if (isCancelled()) break
+            progress(item.file.name, null)
+            val restored = Trash.restore(item)
+            if (restored != null) { done++; scanMedia(listOf(restored)) } else failed++
+        }
+        notify(context.getString(R.string.result, done, 0, failed))
+    }
+
+    fun purge(items: List<TrashItem>) = run { isCancelled, progress ->
+        var done = 0
+        var failed = 0
+        for (item in items) {
+            if (isCancelled()) break
+            progress(item.file.name, null)
+            if (Trash.remove(item)) done++ else failed++
+        }
+        notify(context.getString(R.string.result, done, 0, failed))
     }
 
     fun scanMedia(files: List<File>) {

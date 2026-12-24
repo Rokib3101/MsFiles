@@ -32,34 +32,49 @@ import com.rokib3101.msfiles.Page
 import com.rokib3101.msfiles.R
 import com.rokib3101.msfiles.Tab
 import com.rokib3101.msfiles.core.Conflict
+import com.rokib3101.msfiles.data.Accent
 import com.rokib3101.msfiles.data.ThemeMode
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF0B5D4E),
-    primaryContainer = Color(0xFFB7F0DF),
-    secondaryContainer = Color(0xFFD3E8E0),
-    tertiary = Color(0xFF7A5900)
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFF7FD8C1),
-    primaryContainer = Color(0xFF00513F),
-    secondaryContainer = Color(0xFF334B43),
-    tertiary = Color(0xFFE8C15A)
-)
+private class Shades(val light: Color, val lightContainer: Color, val dark: Color, val darkContainer: Color)
+
+private fun shades(accent: Accent) = when (accent) {
+    Accent.TEAL -> Shades(Color(0xFF0B5D4E), Color(0xFFD3E8E0), Color(0xFF7FD8C1), Color(0xFF334B43))
+    Accent.BLUE -> Shades(Color(0xFF1D5A96), Color(0xFFD5E3F7), Color(0xFFA2C9FF), Color(0xFF31455E))
+    Accent.PURPLE -> Shades(Color(0xFF66478F), Color(0xFFE9DDF8), Color(0xFFD5BBFF), Color(0xFF483C59))
+    Accent.BROWN -> Shades(Color(0xFF7A5230), Color(0xFFF6DEC8), Color(0xFFF0BC90), Color(0xFF554130))
+    Accent.SLATE -> Shades(Color(0xFF46606F), Color(0xFFD6E4EC), Color(0xFFB4CAD9), Color(0xFF39474F))
+}
+
+private fun scheme(accent: Accent, theme: ThemeMode, dark: Boolean): ColorScheme {
+    val c = shades(accent)
+    if (!dark) {
+        return lightColorScheme(
+            primary = c.light, primaryContainer = c.lightContainer, secondaryContainer = c.lightContainer
+        )
+    }
+    val scheme = darkColorScheme(
+        primary = c.dark, primaryContainer = c.darkContainer, secondaryContainer = c.darkContainer
+    )
+    // True black saves power on AMOLED screens.
+    return if (theme != ThemeMode.AMOLED) scheme else scheme.copy(
+        background = Color.Black, surface = Color.Black, surfaceContainer = Color(0xFF0E0E0E),
+        surfaceContainerLow = Color(0xFF0A0A0A), surfaceContainerHigh = Color(0xFF161616)
+    )
+}
 
 @Composable
 fun MsFilesRoot(model: MainViewModel) {
     val dark = when (model.settings.theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
     val activity = LocalContext.current as ComponentActivity
     LaunchedEffect(dark) {
         val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark }
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
-    MaterialTheme(colorScheme = if (dark) Dark else Light) {
+    MaterialTheme(colorScheme = scheme(model.settings.accent, model.settings.theme, dark)) {
         Surface(Modifier.fillMaxSize()) {
             if (model.hasAccess) Main(model) else PermissionScreen(model)
         }
@@ -139,7 +154,11 @@ private fun Main(model: MainViewModel) {
         if (page != null) {
             when (page) {
                 is Page.Image -> ImageViewer(model, page.file)
-                is Page.Media -> MediaViewer(model, page.file, page.audio)
+                is Page.Media ->
+                    if (page.audio) AudioViewer(model, page.file) else VideoViewer(model, page.file)
+                is Page.Reader -> ReaderPage(model, page.file)
+                Page.RecycleBin -> RecycleBinPage(model)
+                Page.DuplicateFiles -> DuplicatesPage(model)
                 is Page.Pdf -> PdfViewer(model, page.file)
                 is Page.Text -> TextViewer(model, page.file)
                 is Page.Zip -> ZipViewer(model, page.file)

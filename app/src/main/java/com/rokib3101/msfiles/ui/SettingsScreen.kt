@@ -14,6 +14,7 @@ import coil.imageLoader
 import com.rokib3101.msfiles.BuildConfig
 import com.rokib3101.msfiles.MainViewModel
 import com.rokib3101.msfiles.R
+import com.rokib3101.msfiles.data.Accent
 import com.rokib3101.msfiles.data.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,12 +29,52 @@ fun SettingsScreen(model: MainViewModel) {
                 listOf(
                     ThemeMode.SYSTEM to R.string.theme_system,
                     ThemeMode.LIGHT to R.string.theme_light,
-                    ThemeMode.DARK to R.string.theme_dark
+                    ThemeMode.DARK to R.string.theme_dark,
+                    ThemeMode.AMOLED to R.string.theme_amoled
                 ).forEach { (mode, label) ->
                     FilterChip(
                         model.settings.theme == mode,
                         { model.update { it.copy(theme = mode) } },
                         { Text(stringResource(label)) }
+                    )
+                }
+            }
+            Text(stringResource(R.string.accent), Modifier.padding(16.dp))
+            Chips {
+                listOf(
+                    Accent.TEAL to R.string.accent_teal, Accent.BLUE to R.string.accent_blue,
+                    Accent.PURPLE to R.string.accent_purple, Accent.BROWN to R.string.accent_brown,
+                    Accent.SLATE to R.string.accent_slate
+                ).forEach { (accent, label) ->
+                    FilterChip(
+                        model.settings.accent == accent,
+                        { model.update { it.copy(accent = accent) } },
+                        { Text(stringResource(label)) }
+                    )
+                }
+            }
+            Text(stringResource(R.string.grid_columns), Modifier.padding(16.dp))
+            Chips {
+                listOf(0, 2, 3, 4, 5, 6).forEach { count ->
+                    FilterChip(
+                        model.settings.columns == count,
+                        { model.update { it.copy(columns = count) } },
+                        { Text(if (count == 0) stringResource(R.string.automatic) else count.toString()) }
+                    )
+                }
+            }
+            Text(stringResource(R.string.auto_empty), Modifier.padding(16.dp))
+            Chips {
+                listOf(0, 7, 30, 90).forEach { days ->
+                    FilterChip(
+                        model.settings.trashDays == days,
+                        { model.update { it.copy(trashDays = days) } },
+                        {
+                            Text(
+                                if (days == 0) stringResource(R.string.never)
+                                else stringResource(R.string.after_days, days)
+                            )
+                        }
                     )
                 }
             }

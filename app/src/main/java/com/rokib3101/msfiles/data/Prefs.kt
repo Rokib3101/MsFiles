@@ -3,7 +3,9 @@ package com.rokib3101.msfiles.data
 import android.content.Context
 import com.rokib3101.msfiles.core.SortBy
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
+
+enum class Accent { TEAL, BLUE, PURPLE, BROWN, SLATE }
 
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -11,7 +13,13 @@ data class Settings(
     val showHidden: Boolean = false,
     val sortBy: SortBy = SortBy.NAME,
     val ascending: Boolean = true,
-    val favorites: Set<String> = emptySet()
+    val favorites: Set<String> = emptySet(),
+    val accent: Accent = Accent.TEAL,
+    /** 0 means fit as many as the screen allows. */
+    val columns: Int = 0,
+    /** 0 means the recycle bin is never emptied automatically. */
+    val trashDays: Int = 0,
+    val readerFontSize: Int = 24
 )
 
 class Prefs(context: Context) {
@@ -23,7 +31,11 @@ class Prefs(context: Context) {
         showHidden = prefs.getBoolean("hidden", false),
         sortBy = SortBy.entries.getOrElse(prefs.getInt("sort", 0)) { SortBy.NAME },
         ascending = prefs.getBoolean("ascending", true),
-        favorites = prefs.getStringSet("favorites", emptySet()).orEmpty().toSet()
+        favorites = prefs.getStringSet("favorites", emptySet()).orEmpty().toSet(),
+        accent = Accent.entries.getOrElse(prefs.getInt("accent", 0)) { Accent.TEAL },
+        columns = prefs.getInt("columns", 0),
+        trashDays = prefs.getInt("trashDays", 0),
+        readerFontSize = prefs.getInt("readerFontSize", 24)
     )
 
     fun save(s: Settings) {
@@ -34,6 +46,22 @@ class Prefs(context: Context) {
             .putInt("sort", s.sortBy.ordinal)
             .putBoolean("ascending", s.ascending)
             .putStringSet("favorites", s.favorites)
+            .putInt("accent", s.accent.ordinal)
+            .putInt("columns", s.columns)
+            .putInt("trashDays", s.trashDays)
+            .putInt("readerFontSize", s.readerFontSize)
             .apply()
+    }
+}
+
+/** Remembers where the reader stopped in each file. */
+class ReadingPositions(context: Context) {
+    private val prefs = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+
+    fun position(path: String): Int = prefs.getInt(path, 0)
+    fun last(): String? = prefs.getString("last:", null)
+
+    fun save(path: String, position: Int) {
+        prefs.edit().putInt(path, position).putString("last:", path).apply()
     }
 }

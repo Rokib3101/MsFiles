@@ -64,6 +64,27 @@ fun HomeScreen(model: MainViewModel) {
                         label = { Text(stringResource(R.string.analyze)) },
                         leadingIcon = { Icon(Icons.Filled.PieChart, null) }
                     )
+                    AssistChip(
+                        onClick = { model.pages.add(Page.DuplicateFiles) },
+                        label = { Text(stringResource(R.string.duplicates)) },
+                        leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }
+                    )
+                    AssistChip(
+                        onClick = { model.pages.add(Page.RecycleBin) },
+                        label = { Text(stringResource(R.string.recycle_bin)) },
+                        leadingIcon = { Icon(Icons.Filled.RestoreFromTrash, null) }
+                    )
+                }
+            }
+            val lastRead = model.reading.last()?.let { File(it) }?.takeIf { it.isFile }
+            if (lastRead != null) {
+                item {
+                    ListItem(
+                        modifier = Modifier.clickable { model.read(lastRead) },
+                        leadingContent = { Icon(Icons.Filled.MenuBook, null) },
+                        headlineContent = { Text(stringResource(R.string.continue_reading)) },
+                        supportingContent = { Text(lastRead.name) }
+                    )
                 }
             }
             if (model.scanning) {
