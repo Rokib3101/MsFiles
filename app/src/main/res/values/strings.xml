@@ -148,4 +148,26 @@
     <string name="accent_slate">Slate</string>
     <string name="grid_columns">Grid columns</string>
     <string name="automatic">Automatic</string>
+    <string name="locked_folder">Locked folder</string>
+    <string name="lock_now">Lock now</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_first">Unlock the folder to move the files</string>
+    <string name="create_vault">Create locked folder</string>
+    <string name="password">Password</string>
+    <string name="password_again">Repeat password</string>
+    <string name="password_rule">At least %1$d characters. A longer phrase is safer.</string>
+    <string name="wrong_password">Wrong password</string>
+    <string name="vault_warning">Files are encrypted with your password. If you forget it, nobody can recover them.</string>
+    <string name="vault_empty">No files yet. Select files while browsing and choose Move to locked folder.</string>
+    <string name="move_to_vault">Move to locked folder</string>
+    <string name="move_to_vault_note">The files are encrypted, checked, and then the originals are removed. Copies made by backups or other apps are not affected.</string>
+    <string name="restore_note">Restoring saves a readable copy in the MsFiles Restored folder. The locked copy stays.</string>
+    <string name="restored_to">Restored to %1$s</string>
+    <string name="view">View</string>
+    <string name="cleanup">Free up space</string>
+    <string name="empty_folders">Empty folders</string>
+    <string name="older_than">Older than %1$d days</string>
+    <string name="folder_sizes">Folder sizes</string>
+    <string name="make_pdf">Make PDF</string>
+    <string name="smaller_copy">Make smaller copy</string>
 </resources>

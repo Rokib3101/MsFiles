@@ -234,4 +234,65 @@ class CoreTest {
         val same = BatchRename.plan(listOf(File(t, "p 01.txt"), File(t, "p 02.txt")), RenameOptions(newName = "z"))
         assertTrue(same.none { it.ok })
     }
+
+    private val password = "correct horse".toCharArray()
+
+    @Test fun vaultRoundTripSurvivesReopening() {
+        val t = temp()
+        val dir = File(t, "vault")
+        val session = Vault(dir).create(password.copyOf(), iterations = 1000)!!
+        for ((name, length) in listOf("empty" to 0, "বাংলা.txt" to 10, "exact" to (1 shl 20), "big" to (2 shl 20) + 5)) {
+            val bytes = ByteArray(length) { (it % 251).toByte() }
+            val source = File(t, name).also { it.writeBytes(bytes) }
+            assertTrue(session.add(source))
+            assertTrue(!source.exists())
+        }
+        assertNull(Vault(dir).create("another password".toCharArray(), iterations = 1000))
+        assertNull(Vault(dir).unlock("wrong password".toCharArray()))
+        val again = Vault(dir).unlock(password.copyOf())!!
+        val out = t.dir("out")
+        for (item in again.list()) {
+            val file = again.export(item, out)!!
+            assertEquals(item.size, file.length())
+            assertTrue(file.readBytes().withIndex().all { it.value == (it.index % 251).toByte() })
+        }
+        assertEquals(4, out.list()!!.size)
+    }
+
+    @Test fun vaultRejectsDamageAndUseAfterLock() {
+        val t = temp()
+        val dir = File(t, "vault")
+        val session = Vault(dir).create(password.copyOf(), iterations = 1000)!!
+        val source = File(t, "a.bin").also { it.writeBytes(ByteArray((1 shl 20) + 100)) }
+        assertTrue(session.add(source))
+        val item = session.list().single()
+        // Cutting off the final chunk must not yield a shorter "valid" file.
+        val sealed = item.file.readBytes()
+        item.file.writeBytes(sealed.copyOf(sealed.size - 120))
+        assertNull(session.export(item, t.dir("out")))
+        assertEquals(0, File(t, "out").list()!!.size)
+        val keep = t.file("keep.txt")
+        session.close()
+        assertTrue(!session.add(keep))
+        assertTrue(keep.exists())
+    }
+
+    @Test fun emptyFoldersIgnoreAnythingWithFiles() {
+        val t = temp()
+        t.dir("empty/inner/deeper")
+        t.file("hidden-inside/.nomedia")
+        t.dir("Android/data")
+        t.file("mixed/a.txt")
+        t.dir("mixed/none")
+        val names = Cleanup.emptyFolders(t).map { it.relativeTo(t).path }
+        assertEquals(listOf("empty", "mixed/none"), names)
+    }
+
+    @Test fun oldFilesAndSizes() {
+        val t = temp()
+        t.file("d/old.txt", "12345").setLastModified(1_000_000)
+        t.file("d/new.txt", "1")
+        assertEquals(listOf("old.txt"), Cleanup.oldFiles(t, before = 2_000_000).map { it.name })
+        assertEquals(6L, Cleanup.sizes(t).single().size)
+    }
 }

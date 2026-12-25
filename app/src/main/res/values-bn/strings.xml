@@ -147,4 +147,26 @@
     <string name="accent_slate">স্লেট</string>
     <string name="grid_columns">গ্রিড কলাম</string>
     <string name="automatic">স্বয়ংক্রিয়</string>
+    <string name="locked_folder">লক করা ফোল্ডার</string>
+    <string name="lock_now">এখনই লক করুন</string>
+    <string name="unlock">আনলক করুন</string>
+    <string name="unlock_first">ফাইল সরাতে ফোল্ডারটি আনলক করুন</string>
+    <string name="create_vault">লক করা ফোল্ডার তৈরি করুন</string>
+    <string name="password">পাসওয়ার্ড</string>
+    <string name="password_again">পাসওয়ার্ড আবার লিখুন</string>
+    <string name="password_rule">কমপক্ষে %1$d অক্ষর। লম্বা বাক্য বেশি নিরাপদ।</string>
+    <string name="wrong_password">পাসওয়ার্ড ভুল</string>
+    <string name="vault_warning">আপনার পাসওয়ার্ড দিয়ে ফাইল এনক্রিপ্ট হয়। পাসওয়ার্ড ভুলে গেলে কেউ তা উদ্ধার করতে পারবে না।</string>
+    <string name="vault_empty">এখনো কোনো ফাইল নেই। ব্রাউজ করার সময় ফাইল নির্বাচন করে লক করা ফোল্ডারে সরান বেছে নিন।</string>
+    <string name="move_to_vault">লক করা ফোল্ডারে সরান</string>
+    <string name="move_to_vault_note">ফাইল এনক্রিপ্ট ও যাচাই করার পর মূল ফাইল সরানো হয়। ব্যাকআপ বা অন্য অ্যাপের করা কপি থেকে যাবে।</string>
+    <string name="restore_note">ফিরিয়ে আনলে MsFiles Restored ফোল্ডারে একটি পড়ার যোগ্য কপি সেভ হয়। লক করা কপিটি থেকে যায়।</string>
+    <string name="restored_to">%1$s-এ ফিরিয়ে আনা হয়েছে</string>
+    <string name="view">দেখুন</string>
+    <string name="cleanup">জায়গা খালি করুন</string>
+    <string name="empty_folders">খালি ফোল্ডার</string>
+    <string name="older_than">%1$d দিনের পুরোনো</string>
+    <string name="folder_sizes">ফোল্ডারের আকার</string>
+    <string name="make_pdf">PDF তৈরি করুন</string>
+    <string name="smaller_copy">ছোট কপি তৈরি করুন</string>
 </resources>

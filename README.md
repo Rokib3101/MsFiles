@@ -1,16 +1,28 @@
 # Ms Files
 
-An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.1.0.
+An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.2.0.
 Kotlin, Jetpack Compose, Material 3. Android 8.0 (API 26) and newer, targets API 36.
 
-**Status:** the file-handling logic (`core/`) is covered by 19 tests that passed.
-The 1.1 app code has **not yet been compiled or run**.
+**Status:** the file-handling and encryption logic (`core/`) is covered by 23 tests that passed.
+The 1.2 app code has **not yet been compiled or run**.
 
-## New in 1.1
-Recycle bin, duplicate finder, background audio with notification controls, reading mode for text and PDF files,
-rename several files at once, grid columns, AMOLED black theme, accent colors, and Arabic interface.
+## New in 1.2
+- **Locked folder:** AES-256-GCM encryption with a password; locks when you leave the app; no screenshots.
+  Images and text open in memory (up to 20 MB). Other files must be restored first.
+- **Free up space:** empty folders, and files older than 180 or 365 days.
+- **Folder sizes:** see which folders use the most space.
+- **Images:** make a PDF from several pictures, or a smaller JPEG copy (camera and location details are dropped).
 
-## Installing over 1.0
+### About the locked folder
+- A forgotten password cannot be recovered. There is no reset.
+- Anyone with storage access can copy or delete `.MsFilesVault`, and can try guessing the password offline.
+  Use a long password. They cannot read the files without it.
+- File sizes (approximately) and the number of files are not hidden.
+- Deleting the original cannot guarantee that no trace remains on the phone's flash storage.
+- The folder survives uninstalling the app. Keep a separate backup of anything important.
+- This encryption has not had an independent security review.
+
+## Installing over an older version
 Debug APKs built on GitHub are signed with a new key each time, so Android may refuse to update.
 If it does, uninstall the old app first. Your files are not affected; app settings and favorites are reset.
 
@@ -39,6 +51,10 @@ If a build fails, copy the error text and send it back so it can be fixed.
 - [ ] Rename several files and check the preview matches the result
 - [ ] Switch the phone language to Arabic and Bengali; try AMOLED black
 
+- [ ] Locked folder: create it, move **copies** of files in, leave the app, unlock, view and restore them
+- [ ] Try a wrong password; reinstall the app and unlock the folder again
+- [ ] Free up space, Folder sizes, Make PDF and Make smaller copy (try a rotated camera photo)
+
 ## How to use
 - Long-press a file to select it. Reading mode and batch rename are in the selection menu.
 - Delete offers the recycle bin by default; tick "Delete permanently" to skip it.
@@ -54,7 +70,7 @@ If a build fails, copy the error text and send it back so it can be fixed.
   right to left. Text files must be UTF-8 or UTF-16.
 - USB drives appear only if the phone makes them readable as storage.
 - `Android/data` and `Android/obb` are blocked by Android.
-- No locked folder or password-protected ZIP yet.
+- No password-protected ZIP, multiple tabs, dual pane, Wi-Fi transfer or cloud support yet.
 
 ## Publishing on Google Play
 - "All files access" needs the Permissions Declaration Form in Play Console and Google's approval.

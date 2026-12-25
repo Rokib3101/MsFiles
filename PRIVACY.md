@@ -9,6 +9,8 @@ Ms Files is an offline file manager. It has no internet permission.
   in reading mode. Android backup is turned off.
 - **Recycle bin.** Deleted items are kept in a `.MsFilesTrash` folder on the same storage until you empty it (or
   automatically, if you turn that on). Other apps with storage access can see this folder.
+- **Locked folder.** Files you move there are encrypted with a key protected by your password and kept in
+  `.MsFilesVault` on internal storage. The password is never stored. Deleting that folder deletes the files.
 - **Background audio.** A notification with playback controls is shown while audio plays.
 - **Sharing.** A file leaves the app only when you choose Share or Open with. The receiving app then follows its own policy.
 - **Removing data.** Uninstalling the app removes its settings. Your files, including any left in `.MsFilesTrash`, stay on the device.

@@ -70,6 +70,21 @@ fun HomeScreen(model: MainViewModel) {
                         leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }
                     )
                     AssistChip(
+                        onClick = { model.pages.add(Page.LockedFolder) },
+                        label = { Text(stringResource(R.string.locked_folder)) },
+                        leadingIcon = { Icon(Icons.Filled.Lock, null) }
+                    )
+                    AssistChip(
+                        onClick = { model.pages.add(Page.Cleanup) },
+                        label = { Text(stringResource(R.string.cleanup)) },
+                        leadingIcon = { Icon(Icons.Filled.CleaningServices, null) }
+                    )
+                    AssistChip(
+                        onClick = { model.volumes.firstOrNull()?.let { model.showSizes(it.root) } },
+                        label = { Text(stringResource(R.string.folder_sizes)) },
+                        leadingIcon = { Icon(Icons.Filled.BarChart, null) }
+                    )
+                    AssistChip(
                         onClick = { model.pages.add(Page.RecycleBin) },
                         label = { Text(stringResource(R.string.recycle_bin)) },
                         leadingIcon = { Icon(Icons.Filled.RestoreFromTrash, null) }

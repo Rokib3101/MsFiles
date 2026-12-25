@@ -17,6 +17,11 @@ import com.rokib3101.msfiles.core.Duplicates
 import com.rokib3101.msfiles.core.RenameStep
 import com.rokib3101.msfiles.core.Trash
 import com.rokib3101.msfiles.core.TrashItem
+import com.rokib3101.msfiles.core.Sorting
+import com.rokib3101.msfiles.core.Vault
+import com.rokib3101.msfiles.core.VaultItem
+import com.rokib3101.msfiles.core.VaultSession
+import com.rokib3101.msfiles.data.ImageTools
 import com.rokib3101.msfiles.core.FileTypes
 import com.rokib3101.msfiles.core.ScanReport
 import com.rokib3101.msfiles.core.Scanner
@@ -49,6 +54,9 @@ sealed interface Page {
     data class Reader(val file: File) : Page
     data object RecycleBin : Page
     data object DuplicateFiles : Page
+    data object LockedFolder : Page
+    data object Cleanup : Page
+    data class Sizes(val root: File) : Page
 }
 
 data class Clipboard(val files: List<File>, val move: Boolean)
@@ -114,13 +122,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openFolder(folder: File) {
         directory = folder
         selection = emptySet()
+        lockVault()
         pages.clear()
         tab = Tab.BROWSE
     }
 
     /** True if the back press was used inside the app. */
     fun back(): Boolean {
-        if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
+        if (pages.isNotEmpty()) {
+            // Leaving the locked folder locks it.
+            if (pages.removeAt(pages.lastIndex) == Page.LockedFolder) lockVault()
+            return true
+        }
         if (selection.isNotEmpty()) { selection = emptySet(); return true }
         val current = directory
         if (tab == Tab.BROWSE && current != null && volumes.none { it.root == current }) {
@@ -251,6 +264,146 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (started) selection = emptySet()
+    }
+
+    var vaultSession by mutableStateOf<VaultSession?>(null)
+        private set
+    var vaultWorking by mutableStateOf(false)
+        private set
+
+    fun vault(): Vault? = volumes.firstOrNull()?.let { Vault(File(it.root, Vault.DIR)) }
+
+    fun openVault(password: CharArray, create: Boolean) {
+        val vault = vault() ?: return
+        vaultWorking = true
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { if (create) vault.create(password) else vault.unlock(password) }
+            }
+            password.fill(' ')
+            vaultWorking = false
+            val session = result.getOrNull()
+            when {
+                result.isFailure -> say(R.string.error_generic)
+                session == null -> say(R.string.wrong_password)
+                // The user may have left the page while the key was being worked out.
+                Page.LockedFolder !in pages -> session.close()
+                else -> {
+                    vaultSession = session
+                    val files = waitingForVault
+                    waitingForVault = emptyList()
+                    if (files.isNotEmpty()) encrypt(session, files)
+                }
+            }
+        }
+    }
+
+    fun lockVault() {
+        vaultSession?.close()
+        vaultSession = null
+        waitingForVault = emptyList()
+    }
+
+    private var waitingForVault = listOf<File>()
+
+    /** The user unlocks (or creates) the folder first, then the confirmed move runs. */
+    fun moveToVault(files: List<File>) {
+        lockVault()
+        waitingForVault = files
+        say(R.string.unlock_first)
+        pages.add(Page.LockedFolder)
+    }
+
+    private fun encrypt(session: VaultSession, files: List<File>) {
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            var done = 0
+            var failed = 0
+            for (file in files) {
+                if (isCancelled()) break
+                progress(file.name, (done + failed).toFloat() / files.size)
+                if (session.add(file, isCancelled)) done++ else failed++
+            }
+            operations.scanMedia(files)
+            operations.notify(context.getString(R.string.result, done, 0, failed))
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun restoreFromVault(item: VaultItem) {
+        val session = vaultSession ?: return
+        val root = volumes.firstOrNull()?.root ?: return
+        val context = getApplication<Application>()
+        operations.run { _, progress ->
+            progress(item.name, null)
+            val folder = File(root, "MsFiles Restored").apply { mkdirs() }
+            val file = session.export(item, folder)
+            if (file == null) {
+                operations.notify(context.getString(R.string.error_generic))
+            } else {
+                operations.scanMedia(listOf(file))
+                operations.notify(context.getString(R.string.restored_to, file.parentFile?.name.orEmpty()))
+            }
+        }
+    }
+
+    fun readFromVault(item: VaultItem, show: (ByteArray) -> Unit) {
+        val session = vaultSession ?: return
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) { session.read(item, 20 * 1024 * 1024) }
+            if (vaultSession !== session) return@launch
+            if (bytes == null) say(R.string.error_open) else show(bytes)
+        }
+    }
+
+    fun deleteFromVault(item: VaultItem) {
+        if (vaultSession?.delete(item) == true) operations.changed() else say(R.string.error_generic)
+    }
+
+    fun makePdf(images: List<File>) {
+        val folder = directory ?: return
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            try {
+                val names = Sorting.nameComparator()
+                val ordered = images.sortedWith { a, b -> names.compare(a.name, b.name) }
+                val pdf = ImageTools.makePdf(ordered, File(folder, "Images.pdf"), isCancelled) { progress(it, null) }
+                if (pdf != null) {
+                    operations.scanMedia(listOf(pdf))
+                    operations.notify(context.getString(R.string.archive_saved, pdf.name))
+                }
+            } catch (e: OutOfMemoryError) {
+                operations.notify(context.getString(R.string.error_generic))
+            }
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun smallerCopies(images: List<File>) {
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            var done = 0
+            var failed = 0
+            for (image in images) {
+                if (isCancelled()) break
+                progress(image.name, (done + failed).toFloat() / images.size)
+                try {
+                    operations.scanMedia(listOf(ImageTools.smallerCopy(image)))
+                    done++
+                } catch (e: Exception) {
+                    failed++
+                } catch (e: OutOfMemoryError) {
+                    failed++
+                }
+            }
+            operations.notify(context.getString(R.string.result, done, 0, failed))
+        }
+        if (started) selection = emptySet()
+    }
+
+    fun showSizes(root: File) {
+        pages.removeAll { it is Page.Sizes }
+        pages.add(Page.Sizes(root))
     }
 
     fun read(file: File) {

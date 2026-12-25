@@ -21,9 +21,11 @@ import com.rokib3101.msfiles.Clipboard
 import com.rokib3101.msfiles.MainViewModel
 import com.rokib3101.msfiles.Page
 import com.rokib3101.msfiles.R
+import com.rokib3101.msfiles.core.Category
 import com.rokib3101.msfiles.core.Entry
 import com.rokib3101.msfiles.core.FileTypes
 import com.rokib3101.msfiles.core.Trash
+import com.rokib3101.msfiles.core.Vault
 import com.rokib3101.msfiles.core.SortBy
 import com.rokib3101.msfiles.core.Sorting
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +46,7 @@ fun BrowseScreen(model: MainViewModel) {
     ) {
         value = withContext(Dispatchers.IO) {
             val entries = directory.listFiles()?.filter {
-                !it.name.startsWith(".msfiles-") && it.name != Trash.DIR && (settings.showHidden || !it.name.startsWith("."))
+                !it.name.startsWith(".msfiles-") && it.name != Trash.DIR && it.name != Vault.DIR && (settings.showHidden || !it.name.startsWith("."))
             }?.map { Entry.of(it) }
             Listing(directory, entries?.let { Sorting.sort(it, settings.sortBy, settings.ascending) })
         }
@@ -235,6 +237,7 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
     var deleting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<File?>(null) }
     var batch by remember { mutableStateOf<List<File>?>(null) }
+    var locking by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<File?>(null) }
 
     fun hold(move: Boolean) {
@@ -257,6 +260,13 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
                         MenuItem(R.string.share) { menu = false; model.share(files) }
                     }
                     MenuItem(R.string.compress) { menu = false; model.compress(files) }
+                    if (files.all { it.isFile }) {
+                        MenuItem(R.string.move_to_vault) { menu = false; locking = true }
+                    }
+                    if (files.all { it.isFile && FileTypes.category(it.name) == Category.IMAGE }) {
+                        MenuItem(R.string.make_pdf) { menu = false; model.makePdf(files) }
+                        MenuItem(R.string.smaller_copy) { menu = false; model.smallerCopies(files) }
+                    }
                     if (files.size > 1) {
                         MenuItem(R.string.batch_rename) { menu = false; batch = files }
                     }
@@ -281,6 +291,19 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
     )
     if (deleting) DeleteDialog(files.size, { deleting = false }) { model.delete(files, it) }
     batch?.let { BatchRenameDialog(model, it) { batch = null } }
+    if (locking) {
+        AlertDialog(
+            onDismissRequest = { locking = false },
+            title = { Text(stringResource(R.string.move_to_vault)) },
+            text = { Text(stringResource(R.string.move_to_vault_note)) },
+            confirmButton = {
+                TextButton(onClick = { locking = false; model.moveToVault(files) }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            dismissButton = { TextButton(onClick = { locking = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     renaming?.let { file ->
         NameDialog(R.string.rename, file.name, onDismiss = { renaming = null }) { model.rename(file, it) }
     }

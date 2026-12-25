@@ -147,4 +147,26 @@
     <string name="accent_slate">رمادي مزرق</string>
     <string name="grid_columns">أعمدة الشبكة</string>
     <string name="automatic">تلقائي</string>
+    <string name="locked_folder">المجلد المقفل</string>
+    <string name="lock_now">قفل الآن</string>
+    <string name="unlock">فتح القفل</string>
+    <string name="unlock_first">افتح المجلد لنقل الملفات</string>
+    <string name="create_vault">إنشاء المجلد المقفل</string>
+    <string name="password">كلمة المرور</string>
+    <string name="password_again">أعد كتابة كلمة المرور</string>
+    <string name="password_rule">لا تقل عن %1$d أحرف. العبارة الأطول أكثر أمانًا.</string>
+    <string name="wrong_password">كلمة المرور غير صحيحة</string>
+    <string name="vault_warning">تُشفَّر الملفات بكلمة مرورك. إذا نسيتها فلن يستطيع أحد استرجاعها.</string>
+    <string name="vault_empty">لا توجد ملفات بعد. حدد ملفات أثناء الاستعراض ثم اختر النقل إلى المجلد المقفل.</string>
+    <string name="move_to_vault">النقل إلى المجلد المقفل</string>
+    <string name="move_to_vault_note">تُشفَّر الملفات ويُتحقق منها ثم تُزال الأصول. لا تتأثر النسخ التي أنشأتها النسخ الاحتياطية أو التطبيقات الأخرى.</string>
+    <string name="restore_note">تحفظ الاستعادة نسخة مقروءة في مجلد MsFiles Restored وتبقى النسخة المقفلة.</string>
+    <string name="restored_to">استُعيد إلى %1$s</string>
+    <string name="view">عرض</string>
+    <string name="cleanup">تحرير مساحة</string>
+    <string name="empty_folders">المجلدات الفارغة</string>
+    <string name="older_than">أقدم من %1$d يومًا</string>
+    <string name="folder_sizes">أحجام المجلدات</string>
+    <string name="make_pdf">إنشاء PDF</string>
+    <string name="smaller_copy">إنشاء نسخة أصغر</string>
 </resources>

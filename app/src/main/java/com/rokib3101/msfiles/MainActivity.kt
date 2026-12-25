@@ -31,10 +31,17 @@ class MainActivity : ComponentActivity() {
         model.operations.changed()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Lock as soon as the app is no longer on screen.
+        if (!isChangingConfigurations) model.lockVault()
+    }
+
     private fun receive(intent: Intent) {
         val uris = Device.sharedUris(intent)
         if (uris.isNotEmpty()) {
             model.shared = uris
+            model.lockVault()
             model.pages.clear()
             model.tab = Tab.BROWSE
         }
