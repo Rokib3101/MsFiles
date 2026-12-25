@@ -11,6 +11,8 @@ Ms Files is an offline file manager. It has no internet permission.
   automatically, if you turn that on). Other apps with storage access can see this folder.
 - **Locked folder.** Files you move there are encrypted with a key protected by your password and kept in
   `.MsFilesVault` on internal storage. The password is never stored. Deleting that folder deletes the files.
+- **Background jobs.** Long copy, delete and ZIP jobs show a progress notification without file names.
+- **Video resume.** The app stores the paths of partly watched videos and where you stopped.
 - **Background audio.** A notification with playback controls is shown while audio plays.
 - **Sharing.** A file leaves the app only when you choose Share or Open with. The receiving app then follows its own policy.
 - **Removing data.** Uninstalling the app removes its settings. Your files, including any left in `.MsFilesTrash`, stay on the device.

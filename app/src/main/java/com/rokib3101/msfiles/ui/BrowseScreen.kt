@@ -73,7 +73,7 @@ fun BrowseScreen(model: MainViewModel) {
                         columns = when {
                             !settings.grid -> GridCells.Fixed(1)
                             settings.columns > 0 -> GridCells.Fixed(settings.columns)
-                            else -> GridCells.Adaptive(104.dp)
+                            else -> GridCells.Adaptive(LocalThumbs.current.column)
                         },
                         state = state,
                         modifier = Modifier.fillMaxSize()
@@ -86,7 +86,7 @@ fun BrowseScreen(model: MainViewModel) {
                             }
                             val longClick = { model.toggle(entry.file) }
                             if (settings.grid) FileCell(entry, selected, click, longClick)
-                            else FileRow(entry, selected, click, longClick)
+                            else FileRow(entry, selected, click, longClick, compact = settings.compact)
                         }
                     }
                 }
@@ -197,6 +197,10 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
                     MenuItem(if (settings.grid) R.string.list_view else R.string.grid_view) {
                         menu = false; model.update { it.copy(grid = !it.grid) }
                     }
+                    MenuItem(R.string.compact_list, checked = settings.compact) {
+                        menu = false; model.update { it.copy(compact = !it.compact, grid = false) }
+                    }
+                    MenuItem(R.string.add_to_home_screen) { menu = false; model.pinFolder(directory) }
                     MenuItem(R.string.show_hidden, checked = settings.showHidden) {
                         menu = false; model.update { it.copy(showHidden = !it.showHidden) }
                     }
@@ -256,6 +260,10 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
             Box {
                 Action(Icons.Filled.MoreVert, R.string.more) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
+                    MenuItem(R.string.invert_selection) {
+                        menu = false
+                        model.selection = entries.map { it.file }.toSet() - model.selection
+                    }
                     if (files.any { it.isFile }) {
                         MenuItem(R.string.share) { menu = false; model.share(files) }
                     }

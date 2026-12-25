@@ -75,8 +75,12 @@ fun MsFilesRoot(model: MainViewModel) {
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
     MaterialTheme(colorScheme = scheme(model.settings.accent, model.settings.theme, dark)) {
-        Surface(Modifier.fillMaxSize()) {
-            if (model.hasAccess) Main(model) else PermissionScreen(model)
+        CompositionLocalProvider(
+            LocalThumbs provides ThumbStyle(model.settings.thumbnails, model.settings.thumbnailSize)
+        ) {
+            Surface(Modifier.fillMaxSize()) {
+                if (model.hasAccess) Main(model) else PermissionScreen(model)
+            }
         }
     }
 }
@@ -212,6 +216,13 @@ private fun OperationDialogs(model: MainViewModel) {
     val conflict by model.operations.conflict.collectAsState()
     val view = LocalView.current
     val busy = progress != null
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(busy) {
+        if (busy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && model.shouldAskNotifications()) {
+            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     DisposableEffect(busy) {
         view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }

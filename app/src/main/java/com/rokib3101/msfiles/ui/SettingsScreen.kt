@@ -63,6 +63,20 @@ fun SettingsScreen(model: MainViewModel) {
                     )
                 }
             }
+            Toggle(R.string.compact_list, model.settings.compact) { on ->
+                model.update { it.copy(compact = on, grid = if (on) false else it.grid) }
+            }
+            Toggle(R.string.show_thumbnails, model.settings.thumbnails) { on -> model.update { it.copy(thumbnails = on) } }
+            Text(stringResource(R.string.thumbnail_size), Modifier.padding(16.dp))
+            Chips {
+                listOf(R.string.size_small, R.string.size_medium, R.string.size_large).forEachIndexed { level, label ->
+                    FilterChip(
+                        model.settings.thumbnailSize == level,
+                        { model.update { it.copy(thumbnailSize = level) } },
+                        { Text(stringResource(label)) }
+                    )
+                }
+            }
             Text(stringResource(R.string.auto_empty), Modifier.padding(16.dp))
             Chips {
                 listOf(0, 7, 30, 90).forEach { days ->

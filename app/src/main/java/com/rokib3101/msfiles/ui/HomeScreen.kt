@@ -48,6 +48,27 @@ fun HomeScreen(model: MainViewModel) {
                 }
             }
             item {
+                val root = model.volumes.firstOrNull()?.root
+                val quick = remember(root, revision) {
+                    if (root == null) emptyList() else listOf(
+                        R.string.downloads to listOf("Download"),
+                        R.string.camera to listOf("DCIM/Camera"),
+                        R.string.screenshots to listOf("Pictures/Screenshots", "DCIM/Screenshots"),
+                        R.string.bluetooth to listOf("Download/Bluetooth", "Bluetooth")
+                    ).mapNotNull { (label, paths) ->
+                        paths.map { File(root, it) }.firstOrNull { it.isDirectory }?.let { label to it }
+                    }
+                }
+                Chips {
+                    quick.forEach { (label, folder) ->
+                        SuggestionChip(
+                            onClick = { model.openFolder(folder) },
+                            label = { Text(stringResource(label)) }
+                        )
+                    }
+                }
+            }
+            item {
                 Chips {
                     AssistChip(
                         onClick = { model.pages.add(Page.Recent); model.scan() },

@@ -31,13 +31,20 @@ class MainActivity : ComponentActivity() {
         model.operations.changed()
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as MsFilesApp).visible = true
+    }
+
     override fun onStop() {
         super.onStop()
+        (application as MsFilesApp).visible = false
         // Lock as soon as the app is no longer on screen.
         if (!isChangingConfigurations) model.lockVault()
     }
 
     private fun receive(intent: Intent) {
+        intent.getStringExtra(EXTRA_FOLDER)?.let { model.pendingFolder = it }
         val uris = Device.sharedUris(intent)
         if (uris.isNotEmpty()) {
             model.shared = uris
@@ -45,5 +52,9 @@ class MainActivity : ComponentActivity() {
             model.pages.clear()
             model.tab = Tab.BROWSE
         }
+    }
+
+    companion object {
+        const val EXTRA_FOLDER = "com.rokib3101.msfiles.FOLDER"
     }
 }

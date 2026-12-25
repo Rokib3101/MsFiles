@@ -295,4 +295,13 @@ class CoreTest {
         assertEquals(listOf("old.txt"), Cleanup.oldFiles(t, before = 2_000_000).map { it.name })
         assertEquals(6L, Cleanup.sizes(t).single().size)
     }
+
+    @Test fun searchByDateAndChecksum() {
+        val t = temp()
+        t.file("old.txt", "abc").setLastModified(1_000_000)
+        val fresh = t.file("new.txt", "abc")
+        assertEquals(listOf("new.txt"), Scanner.search(t, "", modifiedAfter = 2_000_000).map { it.name })
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Checksum.sha256(fresh))
+        assertNull(Checksum.sha256(fresh) { true })
+    }
 }

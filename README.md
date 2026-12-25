@@ -1,10 +1,18 @@
 # Ms Files
 
-An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.2.0.
+An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.3.0.
 Kotlin, Jetpack Compose, Material 3. Android 8.0 (API 26) and newer, targets API 36.
 
-**Status:** the file-handling and encryption logic (`core/`) is covered by 23 tests that passed.
-The 1.2 app code has **not yet been compiled or run**.
+**Status:** the file-handling and encryption logic (`core/`) is covered by 24 tests that passed.
+The 1.3 app code has **not yet been compiled or run**.
+
+## New in 1.3
+- Quick folders on Home, and "Add folder to home screen"
+- Invert selection, search by date, compact list, thumbnail size and on/off
+- Image and video dimensions and SHA-256 in Details
+- Extract a ZIP into a folder you choose (it still creates a new folder there)
+- Videos resume where you stopped
+- Copy, delete and ZIP jobs continue in the background with a notification and Cancel button
 
 ## New in 1.2
 - **Locked folder:** AES-256-GCM encryption with a password; locks when you leave the app; no screenshots.
@@ -55,6 +63,9 @@ If a build fails, copy the error text and send it back so it can be fixed.
 - [ ] Try a wrong password; reinstall the app and unlock the folder again
 - [ ] Free up space, Folder sizes, Make PDF and Make smaller copy (try a rotated camera photo)
 
+- [ ] Start a large copy, leave the app, lock the screen; check the notification, Cancel, and the result
+- [ ] Quick folders, home-screen shortcut, compact list, date search, Extract to another folder, video resume
+
 ## How to use
 - Long-press a file to select it. Reading mode and batch rename are in the selection menu.
 - Delete offers the recycle bin by default; tick "Delete permanently" to skip it.
@@ -62,7 +73,7 @@ If a build fails, copy the error text and send it back so it can be fixed.
 - In search and recent results, long-press to open the file's folder.
 
 ## Limits
-- Keep the app open during long copies and duplicate scans; Android may stop them in the background.
+- Keep the app open during duplicate scans. Some phones may still stop background copies to save battery.
 - The recycle bin works where the app can create a folder at the top of the storage. Elsewhere the file is
   kept and you are told; nothing is deleted permanently without your choice.
 - Items in the bin still use space until it is emptied.
@@ -73,6 +84,7 @@ If a build fails, copy the error text and send it back so it can be fixed.
 - No password-protected ZIP, multiple tabs, dual pane, Wi-Fi transfer or cloud support yet.
 
 ## Publishing on Google Play
+- Declare both foreground service types (data sync and media playback) in Play Console.
 - "All files access" needs the Permissions Declaration Form in Play Console and Google's approval.
   File management is a permitted use. Describe the file manager function clearly in the store listing.
 - Sign a release build with your own key, and keep that key safe.

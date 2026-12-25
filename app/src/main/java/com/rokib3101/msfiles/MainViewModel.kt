@@ -1,6 +1,10 @@
 package com.rokib3101.msfiles
 
 import android.app.Application
+import android.content.Intent
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import android.net.Uri
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -29,6 +33,7 @@ import com.rokib3101.msfiles.core.ZipOps
 import com.rokib3101.msfiles.data.Device
 import com.rokib3101.msfiles.data.Prefs
 import com.rokib3101.msfiles.data.ReadingPositions
+import com.rokib3101.msfiles.data.VideoPositions
 import com.rokib3101.msfiles.data.Settings
 import com.rokib3101.msfiles.data.Volume
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +114,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         volumes = Device.volumes(context)
         val current = directory
         if (current == null || !current.isDirectory) directory = volumes.first().root
+        openPendingFolder()
         val days = settings.trashDays
         if (days > 0 && !operations.busy) {
             val roots = volumes.map { it.root }
@@ -406,6 +412,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pages.add(Page.Sizes(root))
     }
 
+    val videos = VideoPositions(app)
+    private var askedNotifications = false
+
+    fun shouldAskNotifications(): Boolean {
+        if (askedNotifications) return false
+        askedNotifications = true
+        return true
+    }
+
+    /** Set from a home-screen shortcut; applied once storage access is confirmed. */
+    var pendingFolder: String? = null
+
+    private fun openPendingFolder() {
+        val folder = File(pendingFolder ?: return)
+        pendingFolder = null
+        // Any app can send this path, so only open ordinary folders on the device's storage.
+        val allowed = folder.isDirectory && volumes.any { volume ->
+            FileOps.isInside(folder, volume.root) &&
+                !FileOps.isInside(folder, File(volume.root, Vault.DIR)) &&
+                !FileOps.isInside(folder, Trash.dir(volume.root))
+        }
+        if (allowed) openFolder(folder.canonicalFile) else say(R.string.cannot_read)
+    }
+
+    fun pinFolder(folder: File) {
+        val context = getApplication<Application>()
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+            say(R.string.shortcut_unsupported)
+            return
+        }
+        val name = if (volumeOf(folder)?.root == folder) context.getString(R.string.internal_storage) else folder.name
+        val shortcut = ShortcutInfoCompat.Builder(context, "folder:" + folder.path)
+            .setShortLabel(name)
+            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+            .setIntent(
+                Intent(context, MainActivity::class.java)
+                    .setAction(Intent.ACTION_VIEW)
+                    .putExtra(MainActivity.EXTRA_FOLDER, folder.path)
+            )
+            .build()
+        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+    }
+
     fun read(file: File) {
         if (file.isFile) pages.add(Page.Reader(file)) else say(R.string.error_open)
     }
@@ -424,8 +473,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (started) selection = emptySet()
     }
 
-    fun extract(zip: File, entries: Set<String>?) {
-        val parent = zip.parentFile ?: return
+    fun extract(zip: File, entries: Set<String>?, destination: File? = null) {
+        val parent = destination ?: zip.parentFile ?: return
         val context = getApplication<Application>()
         val started = operations.run { isCancelled, progress ->
             try {

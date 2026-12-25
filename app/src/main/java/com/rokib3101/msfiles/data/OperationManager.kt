@@ -1,6 +1,9 @@
 package com.rokib3101.msfiles.data
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import com.rokib3101.msfiles.OperationService
 import android.media.MediaScannerConnection
 import com.rokib3101.msfiles.R
 import com.rokib3101.msfiles.core.Conflict
@@ -44,7 +47,14 @@ class OperationManager(private val context: Context) {
 
     val busy get() = _progress.value != null
 
-    fun notify(text: String) { _message.value = text }
+    /** Outcome of the latest job, for the "finished" notification. */
+    @Volatile var lastResult: String? = null
+        private set
+
+    fun notify(text: String) {
+        if (busy) lastResult = text
+        _message.value = text
+    }
     fun messageShown() { _message.value = null }
     fun changed() { _revision.value++ }
 
@@ -58,7 +68,13 @@ class OperationManager(private val context: Context) {
     fun run(block: (isCancelled: () -> Boolean, progress: (String, Float?) -> Unit) -> Unit): Boolean {
         if (busy) return false
         cancelled = false
+        lastResult = null
         _progress.value = Progress()
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, OperationService::class.java))
+        } catch (e: RuntimeException) {
+            // Android refused; the job still runs while the app is open.
+        }
         scope.launch {
             var last = 0L
             try {

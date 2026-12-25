@@ -1,6 +1,13 @@
 package com.rokib3101.msfiles.ui
 
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.text.format.Formatter
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.rokib3101.msfiles.core.Checksum
+import kotlinx.coroutines.isActive
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -69,6 +77,14 @@ private fun iconFor(entry: Entry): ImageVector = if (entry.isDirectory) Icons.Fi
         Category.OTHER -> Icons.Filled.InsertDriveFile
     }
 
+data class ThumbStyle(val enabled: Boolean = true, val level: Int = 1) {
+    val cell: Dp get() = listOf(56.dp, 72.dp, 96.dp)[level]
+    val row: Dp get() = listOf(32.dp, 40.dp, 56.dp)[level]
+    val column: Dp get() = listOf(88.dp, 104.dp, 128.dp)[level]
+}
+
+val LocalThumbs = compositionLocalOf { ThumbStyle() }
+
 @Composable
 fun FileIcon(entry: Entry, size: Dp) {
     val fallback = @Composable {
@@ -79,7 +95,7 @@ fun FileIcon(entry: Entry, size: Dp) {
         )
     }
     val category = FileTypes.category(entry.name)
-    if (!entry.isDirectory && (category == Category.IMAGE || category == Category.VIDEO)) {
+    if (LocalThumbs.current.enabled && !entry.isDirectory && (category == Category.IMAGE || category == Category.VIDEO)) {
         SubcomposeAsyncImage(
             model = entry.file,
             contentDescription = null,
@@ -105,15 +121,36 @@ fun FileRow(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    showPath: Boolean = false
+    showPath: Boolean = false,
+    compact: Boolean = false
 ) {
+    if (compact) {
+        Surface(
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+            modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FileIcon(entry, 24.dp)
+                Text(
+                    entry.name, Modifier.weight(1f).padding(horizontal = 12.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (!entry.isDirectory) Text(sizeText(entry.size), style = MaterialTheme.typography.bodySmall)
+                if (selected) Icon(Icons.Filled.CheckCircle, null, Modifier.padding(start = 8.dp))
+            }
+        }
+        return
+    }
     ListItem(
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
         colors = ListItemDefaults.colors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
             else MaterialTheme.colorScheme.surface
         ),
-        leadingContent = { FileIcon(entry, 40.dp) },
+        leadingContent = { FileIcon(entry, LocalThumbs.current.row) },
         headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
@@ -139,7 +176,7 @@ fun FileCell(entry: Entry, selected: Boolean, onClick: () -> Unit, onLongClick: 
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().padding(8.dp)
         ) {
-            FileIcon(entry, 72.dp)
+            FileIcon(entry, LocalThumbs.current.cell)
             Text(
                 entry.name, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall
@@ -246,16 +283,47 @@ fun DetailsDialog(file: File, onDismiss: () -> Unit) {
     val size by produceState<Long?>(null, file) {
         value = withContext(Dispatchers.IO) { FileOps.sizeOf(file) }
     }
+    val dimensions by produceState<String?>(null, file) {
+        value = withContext(Dispatchers.IO) { dimensionsOf(file) }
+    }
+    var wantHash by remember(file) { mutableStateOf(false) }
+    val hash by produceState<String?>(null, file, wantHash) {
+        if (wantHash) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { Checksum.sha256(file) { !isActive } }.getOrNull() ?: "—"
+            }
+        }
+    }
+    val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.details)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Detail(R.string.name, file.name)
                 Detail(R.string.path, file.path)
                 Detail(R.string.size, size?.let { sizeText(it) } ?: "…")
                 if (file.isFile) Detail(R.string.type, Device.mimeType(file))
                 Detail(R.string.modified, dateText(file.lastModified()))
+                dimensions?.let { Detail(R.string.dimensions, it) }
+                if (file.isFile) {
+                    val value = hash
+                    when {
+                        !wantHash -> TextButton(onClick = { wantHash = true }) {
+                            Text(stringResource(R.string.show_checksum))
+                        }
+                        value == null -> CircularProgressIndicator()
+                        else -> {
+                            Detail(R.string.checksum, value)
+                            TextButton(onClick = { clipboard.setText(AnnotatedString(value)) }) {
+                                Text(stringResource(R.string.copy))
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } }
@@ -269,3 +337,25 @@ private fun Detail(label: Int, value: String) {
         Text(value)
     }
 }
+
+private fun dimensionsOf(file: File): String? = runCatching {
+    when (FileTypes.category(file.name)) {
+        Category.IMAGE -> {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth > 0) "${bounds.outWidth} × ${bounds.outHeight}" else null
+        }
+        Category.VIDEO -> {
+            val media = MediaMetadataRetriever()
+            try {
+                media.setDataSource(file.path)
+                val width = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                val height = media.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                if (width != null && height != null) "$width × $height" else null
+            } finally {
+                media.release()
+            }
+        }
+        else -> null
+    }
+}.getOrNull()

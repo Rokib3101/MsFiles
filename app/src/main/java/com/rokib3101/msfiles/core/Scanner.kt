@@ -70,6 +70,7 @@ object Scanner {
         minSize: Long = 0,
         includeHidden: Boolean = false,
         limit: Int = 500,
+        modifiedAfter: Long = 0,
         isCancelled: () -> Boolean = { false }
     ): List<Entry> {
         val found = ArrayList<Entry>()
@@ -77,7 +78,8 @@ object Scanner {
             val nameMatches = file.name.contains(query, ignoreCase = true)
             val typeMatches = category == null || (file.isFile && FileTypes.category(file.name) == category)
             val sizeMatches = minSize <= 0 || (file.isFile && file.length() >= minSize)
-            if (nameMatches && typeMatches && sizeMatches) found.add(Entry.of(file))
+            val dateMatches = modifiedAfter <= 0 || file.lastModified() >= modifiedAfter
+            if (nameMatches && typeMatches && sizeMatches && dateMatches) found.add(Entry.of(file))
             found.size < limit
         }
         return found

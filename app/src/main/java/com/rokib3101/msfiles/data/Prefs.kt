@@ -19,7 +19,11 @@ data class Settings(
     val columns: Int = 0,
     /** 0 means the recycle bin is never emptied automatically. */
     val trashDays: Int = 0,
-    val readerFontSize: Int = 24
+    val readerFontSize: Int = 24,
+    val compact: Boolean = false,
+    val thumbnails: Boolean = true,
+    /** 0 small, 1 medium, 2 large. */
+    val thumbnailSize: Int = 1
 )
 
 class Prefs(context: Context) {
@@ -35,7 +39,10 @@ class Prefs(context: Context) {
         accent = Accent.entries.getOrElse(prefs.getInt("accent", 0)) { Accent.TEAL },
         columns = prefs.getInt("columns", 0),
         trashDays = prefs.getInt("trashDays", 0),
-        readerFontSize = prefs.getInt("readerFontSize", 24)
+        readerFontSize = prefs.getInt("readerFontSize", 24),
+        compact = prefs.getBoolean("compact", false),
+        thumbnails = prefs.getBoolean("thumbnails", true),
+        thumbnailSize = prefs.getInt("thumbnailSize", 1).coerceIn(0, 2)
     )
 
     fun save(s: Settings) {
@@ -50,6 +57,9 @@ class Prefs(context: Context) {
             .putInt("columns", s.columns)
             .putInt("trashDays", s.trashDays)
             .putInt("readerFontSize", s.readerFontSize)
+            .putBoolean("compact", s.compact)
+            .putBoolean("thumbnails", s.thumbnails)
+            .putInt("thumbnailSize", s.thumbnailSize)
             .apply()
     }
 }
@@ -63,5 +73,23 @@ class ReadingPositions(context: Context) {
 
     fun save(path: String, position: Int) {
         prefs.edit().putInt(path, position).putString("last:", path).apply()
+    }
+}
+
+/** Remembers where each video stopped. A changed file starts from the beginning. */
+class VideoPositions(context: Context) {
+    private val prefs = context.getSharedPreferences("videos", Context.MODE_PRIVATE)
+
+    private fun key(file: java.io.File) = "${file.path}|${file.length()}|${file.lastModified()}"
+
+    fun position(file: java.io.File): Long = prefs.getLong(key(file), 0L)
+
+    fun save(file: java.io.File, position: Long, duration: Long) {
+        if (duration <= 0) return
+        val edit = prefs.edit()
+        // Barely started or nearly finished: start over next time.
+        if (position < 5_000 || duration - position < 10_000) edit.remove(key(file))
+        else edit.putLong(key(file), position)
+        edit.apply()
     }
 }

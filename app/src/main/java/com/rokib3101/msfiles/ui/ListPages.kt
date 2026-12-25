@@ -28,13 +28,14 @@ fun SearchPage(model: MainViewModel, root: File) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<Category?>(null) }
     var minSize by remember { mutableStateOf(0L) }
+    var days by remember { mutableStateOf(0) }
     var results by remember { mutableStateOf<List<Entry>?>(null) }
     var searching by remember { mutableStateOf(false) }
     val revision by model.operations.revision.collectAsState()
     val hidden = model.settings.showHidden
 
-    LaunchedEffect(query, category, minSize, hidden, revision) {
-        if (query.isBlank() && category == null && minSize == 0L) {
+    LaunchedEffect(query, category, minSize, days, hidden, revision) {
+        if (query.isBlank() && category == null && minSize == 0L && days == 0) {
             results = null
             searching = false
             return@LaunchedEffect
@@ -42,7 +43,8 @@ fun SearchPage(model: MainViewModel, root: File) {
         delay(300) // wait until typing pauses
         searching = true
         results = withContext(Dispatchers.IO) {
-            Scanner.search(root, query.trim(), category, minSize, hidden) { !isActive }
+            val after = if (days == 0) 0L else System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+            Scanner.search(root, query.trim(), category, minSize, hidden, modifiedAfter = after) { !isActive }
         }
         searching = false
     }
@@ -66,6 +68,16 @@ fun SearchPage(model: MainViewModel, root: File) {
                         Text(
                             if (size == 0L) stringResource(R.string.any_size)
                             else stringResource(R.string.min_size, sizeText(size))
+                        )
+                    })
+                }
+            }
+            Chips {
+                listOf(0, 1, 7, 30, 365).forEach { value ->
+                    FilterChip(days == value, { days = value }, {
+                        Text(
+                            if (value == 0) stringResource(R.string.any_date)
+                            else stringResource(R.string.last_days, value)
                         )
                     })
                 }

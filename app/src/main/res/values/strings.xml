@@ -75,7 +75,7 @@
     <string name="replace">Replace</string>
     <string name="skip">Skip</string>
     <string name="keep_both">Keep both</string>
-    <string name="working">Working… keep the app open</string>
+    <string name="working">Working…</string>
     <string name="result">%1$d done, %2$d skipped, %3$d failed</string>
     <string name="op_cancelled">Cancelled. Finished items were kept.</string>
     <string name="error_no_space">Not enough free space</string>
@@ -170,4 +170,27 @@
     <string name="folder_sizes">Folder sizes</string>
     <string name="make_pdf">Make PDF</string>
     <string name="smaller_copy">Make smaller copy</string>
+    <string name="file_operations">File operations</string>
+    <string name="waiting_choice">Waiting for your choice. Tap to open.</string>
+    <string name="any_date">Any date</string>
+    <string name="last_days">Last %1$d days</string>
+    <string name="compact_list">Compact list</string>
+    <string name="add_to_home_screen">Add folder to home screen</string>
+    <string name="shortcut_unsupported">Your home screen does not support shortcuts</string>
+    <string name="invert_selection">Invert selection</string>
+    <string name="downloads">Downloads</string>
+    <string name="camera">Camera</string>
+    <string name="screenshots">Screenshots</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="show_thumbnails">Show thumbnails</string>
+    <string name="thumbnail_size">Thumbnail size</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="dimensions">Dimensions</string>
+    <string name="show_checksum">Show SHA-256</string>
+    <string name="checksum">SHA-256</string>
+    <string name="choose_folder">Choose a folder</string>
+    <string name="extract_to">Extract to another folder…</string>
+    <string name="extract_here">Extract here</string>
 </resources>

@@ -74,7 +74,7 @@
     <string name="replace">প্রতিস্থাপন</string>
     <string name="skip">বাদ দিন</string>
     <string name="keep_both">দুটোই রাখুন</string>
-    <string name="working">কাজ চলছে… অ্যাপ খোলা রাখুন</string>
+    <string name="working">কাজ চলছে…</string>
     <string name="result">%1$dটি সম্পন্ন, %2$dটি বাদ, %3$dটি ব্যর্থ</string>
     <string name="op_cancelled">বাতিল হয়েছে। সম্পন্ন আইটেমগুলো রয়ে গেছে।</string>
     <string name="error_no_space">যথেষ্ট জায়গা নেই</string>
@@ -169,4 +169,27 @@
     <string name="folder_sizes">ফোল্ডারের আকার</string>
     <string name="make_pdf">PDF তৈরি করুন</string>
     <string name="smaller_copy">ছোট কপি তৈরি করুন</string>
+    <string name="file_operations">ফাইলের কাজ</string>
+    <string name="waiting_choice">আপনার সিদ্ধান্তের অপেক্ষায়। খুলতে চাপুন।</string>
+    <string name="any_date">যেকোনো তারিখ</string>
+    <string name="last_days">গত %1$d দিন</string>
+    <string name="compact_list">ঘন তালিকা</string>
+    <string name="add_to_home_screen">হোম স্ক্রিনে ফোল্ডার যোগ করুন</string>
+    <string name="shortcut_unsupported">আপনার হোম স্ক্রিন শর্টকাট সমর্থন করে না</string>
+    <string name="invert_selection">নির্বাচন উল্টান</string>
+    <string name="downloads">ডাউনলোড</string>
+    <string name="camera">ক্যামেরা</string>
+    <string name="screenshots">স্ক্রিনশট</string>
+    <string name="bluetooth">ব্লুটুথ</string>
+    <string name="show_thumbnails">থাম্বনেইল দেখান</string>
+    <string name="thumbnail_size">থাম্বনেইলের আকার</string>
+    <string name="size_small">ছোট</string>
+    <string name="size_medium">মাঝারি</string>
+    <string name="size_large">বড়</string>
+    <string name="dimensions">মাত্রা</string>
+    <string name="show_checksum">SHA-256 দেখান</string>
+    <string name="checksum">SHA-256</string>
+    <string name="choose_folder">ফোল্ডার বেছে নিন</string>
+    <string name="extract_to">অন্য ফোল্ডারে বের করুন…</string>
+    <string name="extract_here">এখানে বের করুন</string>
 </resources>

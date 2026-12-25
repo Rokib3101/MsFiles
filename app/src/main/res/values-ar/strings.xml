@@ -74,7 +74,7 @@
     <string name="replace">استبدال</string>
     <string name="skip">تخطي</string>
     <string name="keep_both">الاحتفاظ بكليهما</string>
-    <string name="working">جارٍ العمل… أبقِ التطبيق مفتوحًا</string>
+    <string name="working">جارٍ العمل…</string>
     <string name="result">تم: %1$d، تم تخطي: %2$d، فشل: %3$d</string>
     <string name="op_cancelled">أُلغيت العملية. بقيت العناصر المنجزة.</string>
     <string name="error_no_space">لا توجد مساحة كافية</string>
@@ -169,4 +169,27 @@
     <string name="folder_sizes">أحجام المجلدات</string>
     <string name="make_pdf">إنشاء PDF</string>
     <string name="smaller_copy">إنشاء نسخة أصغر</string>
+    <string name="file_operations">عمليات الملفات</string>
+    <string name="waiting_choice">بانتظار اختيارك. اضغط للفتح.</string>
+    <string name="any_date">أي تاريخ</string>
+    <string name="last_days">آخر %1$d يومًا</string>
+    <string name="compact_list">قائمة مدمجة</string>
+    <string name="add_to_home_screen">إضافة المجلد إلى الشاشة الرئيسية</string>
+    <string name="shortcut_unsupported">شاشتك الرئيسية لا تدعم الاختصارات</string>
+    <string name="invert_selection">عكس التحديد</string>
+    <string name="downloads">التنزيلات</string>
+    <string name="camera">الكاميرا</string>
+    <string name="screenshots">لقطات الشاشة</string>
+    <string name="bluetooth">بلوتوث</string>
+    <string name="show_thumbnails">إظهار المصغرات</string>
+    <string name="thumbnail_size">حجم المصغرات</string>
+    <string name="size_small">صغير</string>
+    <string name="size_medium">متوسط</string>
+    <string name="size_large">كبير</string>
+    <string name="dimensions">الأبعاد</string>
+    <string name="show_checksum">إظهار SHA-256</string>
+    <string name="checksum">SHA-256</string>
+    <string name="choose_folder">اختر مجلدًا</string>
+    <string name="extract_to">استخراج إلى مجلد آخر…</string>
+    <string name="extract_here">استخراج هنا</string>
 </resources>

@@ -164,6 +164,8 @@ fun VideoViewer(model: MainViewModel, file: File) {
             setHandleAudioBecomingNoisy(true)
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
+            val saved = model.videos.position(file)
+            if (saved > 0) seekTo(saved)
             playWhenReady = true
         }
     }
@@ -173,13 +175,17 @@ fun VideoViewer(model: MainViewModel, file: File) {
             override fun onPlayerError(error: PlaybackException) { failed = true }
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_STOP) {
+                player.pause()
+                model.videos.save(file, player.currentPosition, player.duration)
+            }
         }
         player.addListener(listener)
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
             player.removeListener(listener)
+            if (!failed) model.videos.save(file, player.currentPosition, player.duration)
             player.release()
         }
     }
@@ -362,6 +368,8 @@ fun ZipViewer(model: MainViewModel, file: File) {
         value = withContext(Dispatchers.IO) { runCatching { ZipOps.list(file) } }
     }
     var chosen by remember { mutableStateOf(setOf<String>()) }
+    var picking by remember { mutableStateOf(false) }
+    var pickedEntries by remember { mutableStateOf<Set<String>?>(null) }
     PageScaffold(file.name, onBack = { model.back() }, actions = { FileActions(model, file) }) {
         val entries = contents.getOrNull()
         when {
@@ -383,19 +391,26 @@ fun ZipViewer(model: MainViewModel, file: File) {
                         )
                     }
                 }
+                // Ticking a folder includes everything inside it.
+                fun wanted(): Set<String>? = if (chosen.isEmpty()) null else entries.map { it.name }.filter { name ->
+                    chosen.any { name == it || (it.endsWith("/") && name.startsWith(it)) }
+                }.toSet()
+                TextButton(
+                    onClick = { pickedEntries = wanted(); picking = true },
+                    modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp)
+                ) { Text(stringResource(R.string.extract_to)) }
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(12.dp, Alignment.End)) {
                     OutlinedButton(
                         enabled = chosen.isNotEmpty(),
-                        onClick = {
-                            // Ticking a folder includes everything inside it.
-                            val wanted = entries.map { it.name }.filter { name ->
-                                chosen.any { name == it || (it.endsWith("/") && name.startsWith(it)) }
-                            }.toSet()
-                            model.extract(file, wanted)
-                        }
+                        onClick = { model.extract(file, wanted()) }
                     ) { Text(stringResource(R.string.extract_selected)) }
                     Button(onClick = { model.extract(file, null) }) { Text(stringResource(R.string.extract_all)) }
                 }
+            }
+        }
+        if (picking) {
+            FolderPicker(model, file.parentFile ?: model.volumes.first().root, { picking = false }) { folder ->
+                model.extract(file, pickedEntries, folder)
             }
         }
     }
