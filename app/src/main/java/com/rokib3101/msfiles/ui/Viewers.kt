@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -162,7 +163,18 @@ fun VideoViewer(model: MainViewModel, file: File) {
                 .build()
             setAudioAttributes(attributes, true)
             setHandleAudioBecomingNoisy(true)
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            // A subtitle file with the same name as the video is shown automatically.
+            val subtitles = listOf("srt" to MimeTypes.APPLICATION_SUBRIP, "vtt" to MimeTypes.TEXT_VTT)
+                .mapNotNull { (extension, type) ->
+                    val text = File(file.parentFile, "${file.nameWithoutExtension}.$extension")
+                    if (!text.isFile) null else MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(text))
+                        .setMimeType(type)
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                }
+            setMediaItem(
+                MediaItem.Builder().setUri(Uri.fromFile(file)).setSubtitleConfigurations(subtitles).build()
+            )
             prepare()
             val saved = model.videos.position(file)
             if (saved > 0) seekTo(saved)

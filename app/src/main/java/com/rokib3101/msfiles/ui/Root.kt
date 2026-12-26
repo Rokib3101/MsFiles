@@ -74,9 +74,17 @@ fun MsFilesRoot(model: MainViewModel) {
         val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark }
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
-    MaterialTheme(colorScheme = scheme(model.settings.accent, model.settings.theme, dark)) {
+    var colors = scheme(model.settings.accent, model.settings.theme, dark)
+    if (model.settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Material You: colours taken from the phone's wallpaper (Android 12 and newer).
+        val system = if (dark) dynamicDarkColorScheme(activity) else dynamicLightColorScheme(activity)
+        colors = if (model.settings.theme != ThemeMode.AMOLED) system
+        else system.copy(background = Color.Black, surface = Color.Black)
+    }
+    MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(
-            LocalThumbs provides ThumbStyle(model.settings.thumbnails, model.settings.thumbnailSize)
+            LocalThumbs provides ThumbStyle(model.settings.thumbnails, model.settings.thumbnailSize),
+            LocalFolderColors provides model.settings.folderColors
         ) {
             Surface(Modifier.fillMaxSize()) {
                 if (model.hasAccess) Main(model) else PermissionScreen(model)
@@ -143,10 +151,16 @@ private fun PermissionScreen(model: MainViewModel) {
 private fun Main(model: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val message by model.operations.message.collectAsState()
+    val undoLabel = stringResource(R.string.undo)
     LaunchedEffect(message) {
-        message?.let {
-            snackbar.showSnackbar(it)
+        message?.let { notice ->
+            val result = snackbar.showSnackbar(
+                notice.text,
+                actionLabel = if (notice.undo != null) undoLabel else null,
+                duration = if (notice.undo != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
             model.operations.messageShown()
+            if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
         }
     }
     BackHandler(model.pages.isNotEmpty() || model.selection.isNotEmpty() || model.tab != Tab.HOME) {
@@ -169,7 +183,8 @@ private fun Main(model: MainViewModel) {
                 is Page.Pdf -> PdfViewer(model, page.file)
                 is Page.Text -> TextViewer(model, page.file)
                 is Page.Zip -> ZipViewer(model, page.file)
-                is Page.Search -> SearchPage(model, page.root)
+                is Page.Search -> SearchPage(model, page.root, page.category)
+                is Page.Tar -> TarPage(model, page.file)
                 Page.Large -> LargeFilesPage(model)
                 Page.Recent -> RecentPage(model)
             }

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.rokib3101.msfiles.MainViewModel
 import com.rokib3101.msfiles.R
 import com.rokib3101.msfiles.core.FileTypes
@@ -57,10 +58,13 @@ private fun TextReader(model: MainViewModel, file: File) {
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val paper = if (darkTheme) MaterialTheme.colorScheme.background else Color(0xFFFBF5E6)
 
+    val list = rememberLazyListState(model.reading.position(file.path))
+    val scope = rememberCoroutineScope()
     PageScaffold(
         file.name,
         onBack = { model.back() },
         actions = {
+            BookmarkActions(model, file, { list.firstVisibleItemIndex }) { scope.launch { list.scrollToItem(it) } }
             Action(Icons.Filled.TextDecrease, R.string.text_smaller, enabled = size > 16) {
                 model.update { it.copy(readerFontSize = size - 2) }
             }
@@ -74,7 +78,6 @@ private fun TextReader(model: MainViewModel, file: File) {
             loaded.isFailure -> Message(R.string.error_open)
             text == null -> Loading()
             else -> {
-                val list = rememberLazyListState(model.reading.position(file.path))
                 DisposableEffect(file) {
                     onDispose { model.reading.save(file.path, list.firstVisibleItemIndex) }
                 }
@@ -104,14 +107,27 @@ private fun TextReader(model: MainViewModel, file: File) {
 private fun PdfReader(model: MainViewModel, file: File) {
     val document = remember(file) { runCatching { PdfDocument(file) }.getOrNull() }
     DisposableEffect(document) { onDispose { document?.close() } }
-    PageScaffold(file.name, onBack = { model.back() }) {
+    var page by remember(file) { mutableStateOf(model.reading.position(file.path)) }
+    var jump by remember(file) { mutableStateOf<Int?>(null) }
+    PageScaffold(
+        file.name,
+        onBack = { model.back() },
+        actions = { BookmarkActions(model, file, { page }) { jump = it } }
+    ) {
         if (document == null || document.pageCount == 0) {
             Message(R.string.error_open)
             return@PageScaffold
         }
         val start = model.reading.position(file.path).coerceIn(0, document.pageCount - 1)
         val pager = rememberPagerState(initialPage = start) { document.pageCount }
-        LaunchedEffect(pager.currentPage) { model.reading.save(file.path, pager.currentPage) }
+        LaunchedEffect(pager.currentPage) {
+            page = pager.currentPage
+            model.reading.save(file.path, pager.currentPage)
+        }
+        LaunchedEffect(jump) {
+            jump?.let { pager.scrollToPage(it.coerceIn(0, document.pageCount - 1)) }
+            jump = null
+        }
         var zoomed by remember(pager.currentPage) { mutableStateOf(false) }
         Column {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -141,5 +157,36 @@ private fun PdfReader(model: MainViewModel, file: File) {
                 Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+/** Bookmark the current line or page, or jump to a saved one. */
+@Composable
+private fun BookmarkActions(model: MainViewModel, file: File, current: () -> Int, onJump: (Int) -> Unit) {
+    var showing by remember { mutableStateOf(false) }
+    var version by remember { mutableStateOf(0) }
+    Action(Icons.Filled.BookmarkAdd, R.string.bookmark) {
+        model.reading.toggleBookmark(file.path, current())
+        version++
+        showing = true
+    }
+    Action(Icons.Filled.Bookmarks, R.string.bookmarks) { showing = true }
+    if (showing) {
+        val marks = remember(version) { model.reading.bookmarks(file.path) }
+        AlertDialog(
+            onDismissRequest = { showing = false },
+            title = { Text(stringResource(R.string.bookmarks)) },
+            text = {
+                LazyColumn {
+                    if (marks.isEmpty()) item { Text(stringResource(R.string.no_results)) }
+                    items(marks) { mark ->
+                        TextButton(onClick = { showing = false; onJump(mark) }) {
+                            Text(stringResource(R.string.position_number, mark + 1))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showing = false }) { Text(stringResource(R.string.close)) } }
+        )
     }
 }

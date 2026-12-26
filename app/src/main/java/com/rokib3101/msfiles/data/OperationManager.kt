@@ -10,6 +10,8 @@ import com.rokib3101.msfiles.core.Conflict
 import com.rokib3101.msfiles.core.FailReason
 import com.rokib3101.msfiles.core.FileOps
 import com.rokib3101.msfiles.core.OpResult
+import com.rokib3101.msfiles.core.Organizer
+import com.rokib3101.msfiles.core.Placement
 import com.rokib3101.msfiles.core.Trash
 import com.rokib3101.msfiles.core.TrashItem
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +26,8 @@ import java.io.File
 
 data class Progress(val current: String = "", val fraction: Float? = null)
 
+data class Notice(val text: String, val undo: (() -> Unit)? = null)
+
 data class ConflictRequest(
     val name: String,
     val answer: CompletableDeferred<Pair<Conflict, Boolean>>
@@ -37,7 +41,7 @@ class OperationManager(private val context: Context) {
     val progress = _progress.asStateFlow()
     private val _conflict = MutableStateFlow<ConflictRequest?>(null)
     val conflict = _conflict.asStateFlow()
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<Notice?>(null)
     val message = _message.asStateFlow()
     /** Increases after every change so lists know to reload. */
     private val _revision = MutableStateFlow(0)
@@ -51,9 +55,16 @@ class OperationManager(private val context: Context) {
     @Volatile var lastResult: String? = null
         private set
 
-    fun notify(text: String) {
+    fun notify(text: String, undo: (() -> Unit)? = null) {
         if (busy) lastResult = text
-        _message.value = text
+        _message.value = Notice(text, undo)
+    }
+
+    /** Puts moved items back, unless something else has taken their old place. */
+    fun undoMoves(moves: List<Placement>) = run { _, _ ->
+        val done = Organizer.undo(moves)
+        scanMedia(moves.flatMap { listOf(it.file, it.target) })
+        notify(context.getString(R.string.result, done, 0, moves.size - done))
     }
     fun messageShown() { _message.value = null }
     fun changed() { _revision.value++ }
@@ -131,17 +142,22 @@ class OperationManager(private val context: Context) {
     fun trash(files: List<File>, volumeOf: (File) -> File?) = run { isCancelled, progress ->
         var done = 0
         var failed = 0
+        val binned = ArrayList<TrashItem>()
         for (file in files) {
             if (isCancelled()) break
             progress(file.name, (done + failed).toFloat() / files.size)
             val volume = volumeOf(file)
-            if (volume != null && Trash.moveToTrash(file, volume)) done++ else failed++
+            if (volume != null && Trash.moveToTrash(file, volume)) {
+                done++
+                Trash.list(volume).firstOrNull { it.originalPath == file.absolutePath }?.let { binned.add(it) }
+            } else failed++
         }
         scanMedia(files)
         // Never fall back to permanent deletion on our own.
         notify(
             if (failed > 0) context.getString(R.string.trash_failed, failed)
-            else context.getString(R.string.trash_done, done)
+            else context.getString(R.string.trash_done, done),
+            if (binned.isEmpty()) null else ({ restore(binned); Unit })
         )
     }
 
@@ -176,6 +192,7 @@ class OperationManager(private val context: Context) {
     private fun report(result: OpResult) {
         scanMedia(result.touched)
         val reason = result.failures.firstOrNull()?.reason
+        val moves = result.moved.toList()
         notify(
             when {
                 reason == FailReason.NO_SPACE -> context.getString(R.string.error_no_space)
@@ -184,7 +201,8 @@ class OperationManager(private val context: Context) {
                 else -> context.getString(
                     R.string.result, result.done, result.skipped, result.failures.size
                 )
-            }
+            },
+            if (moves.isEmpty()) null else ({ undoMoves(moves); Unit })
         )
     }
 }

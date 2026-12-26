@@ -19,6 +19,9 @@ class OpResult {
     var cancelled = false
     val failures = mutableListOf<Failure>()
 
+    /** Items that moved as a whole to a free name, so the move can be undone safely. */
+    val moved = mutableListOf<Placement>()
+
     /** Paths that changed, so the system media index can be refreshed. */
     val touched = mutableListOf<File>()
     internal fun touch(f: File) { if (touched.size < 500) touched.add(f) }
@@ -100,7 +103,11 @@ class FileOps(
                     if (move) { result.skipped++; continue }
                     target = uniqueName(target)
                 }
-                transferOne(source, target, move, result)
+                val wasFree = !target.exists()
+                val complete = transferOne(source, target, move, result)
+                if (move && wasFree && complete && target.exists() && !source.exists()) {
+                    result.moved.add(Placement(source, target))
+                }
             }
         } catch (e: Cancelled) {
             result.cancelled = true

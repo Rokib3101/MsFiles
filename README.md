@@ -1,10 +1,24 @@
 # Ms Files
 
-An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.3.0.
+An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.4.0.
 Kotlin, Jetpack Compose, Material 3. Android 8.0 (API 26) and newer, targets API 36.
 
-**Status:** the file-handling and encryption logic (`core/`) is covered by 24 tests that passed.
-The 1.3 app code has **not yet been compiled or run**.
+**Status:** the file-handling and encryption logic (`core/`) is covered by 28 tests that passed.
+The 1.4 app code has **not yet been compiled or run**.
+
+## New in 1.4
+- Undo for move, rename and recycle-bin deletes; folder tabs; Copy to / Move to
+- Extract .tar, .tar.gz and .tgz; sort a folder's loose files into type folders (with preview and undo)
+- Category shortcuts, recent searches, grid search results, Go to folder, start folder
+- Folder colors, per-folder sorting, wallpaper colors, optional Home sections
+- Video subtitles (.srt/.vtt with the same name), reading bookmarks, APK package details,
+  extension-change warning, WhatsApp media sizes
+
+Category lists show up to 500 files.
+
+## Not included
+Password-protected ZIP, 7z, RAR, biometric unlock, split-screen dual pane, Wi-Fi transfer, FTP/SMB, cloud
+storage and automation. The network features would require internet permission.
 
 ## New in 1.3
 - Quick folders on Home, and "Add folder to home screen"
@@ -66,6 +80,10 @@ If a build fails, copy the error text and send it back so it can be fixed.
 - [ ] Start a large copy, leave the app, lock the screen; check the notification, Cancel, and the result
 - [ ] Quick folders, home-screen shortcut, compact list, date search, Extract to another folder, video resume
 
+- [ ] Undo after moving, renaming and deleting; tabs; Copy to / Move to
+- [ ] Sort a **copy** of your Downloads folder, then undo
+- [ ] Extract a .tar.gz; play a video with a subtitle file; bookmark a page
+
 ## How to use
 - Long-press a file to select it. Reading mode and batch rename are in the selection menu.
 - Delete offers the recycle bin by default; tick "Delete permanently" to skip it.
@@ -81,7 +99,6 @@ If a build fails, copy the error text and send it back so it can be fixed.
   right to left. Text files must be UTF-8 or UTF-16.
 - USB drives appear only if the phone makes them readable as storage.
 - `Android/data` and `Android/obb` are blocked by Android.
-- No password-protected ZIP, multiple tabs, dual pane, Wi-Fi transfer or cloud support yet.
 
 ## Publishing on Google Play
 - Declare both foreground service types (data sync and media playback) in Play Console.

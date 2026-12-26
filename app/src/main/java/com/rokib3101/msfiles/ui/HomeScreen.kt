@@ -59,12 +59,36 @@ fun HomeScreen(model: MainViewModel) {
                         paths.map { File(root, it) }.firstOrNull { it.isDirectory }?.let { label to it }
                     }
                 }
-                Chips {
+                val whatsapp = remember(root, revision) {
+                    root?.let { File(it, "Android/media/com.whatsapp/WhatsApp/Media") }?.takeIf { it.isDirectory }
+                }
+                if (model.settings.showQuick) Chips {
+                    whatsapp?.let { media ->
+                        SuggestionChip(
+                            onClick = { model.showSizes(media) },
+                            label = { Text(stringResource(R.string.whatsapp_media)) }
+                        )
+                    }
                     quick.forEach { (label, folder) ->
                         SuggestionChip(
                             onClick = { model.openFolder(folder) },
                             label = { Text(stringResource(label)) }
                         )
+                    }
+                }
+            }
+            if (model.settings.showCategories) {
+                item {
+                    Chips {
+                        Category.entries.filter { it != Category.OTHER }.forEach { category ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    model.volumes.firstOrNull()?.let { model.pages.add(Page.Search(it.root, category)) }
+                                },
+                                label = { Text(stringResource(categoryLabel(category))) }
+                            )
+                        }
                     }
                 }
             }
@@ -140,30 +164,32 @@ fun HomeScreen(model: MainViewModel) {
                     )
                 }
             }
-            item {
-                Text(
-                    stringResource(R.string.favorites),
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium
-                )
-            }
-            val favorites = model.settings.favorites.map { File(it) }.sortedBy { it.name.lowercase() }
-            if (favorites.isEmpty()) {
-                item { Text(stringResource(R.string.no_favorites), Modifier.padding(horizontal = 16.dp)) }
-            }
-            items(favorites) { folder ->
-                ListItem(
-                    modifier = Modifier.clickable {
-                        if (folder.isDirectory) model.openFolder(folder) else model.say(R.string.cannot_read)
-                    },
-                    leadingContent = { Icon(Icons.Filled.Folder, null) },
-                    headlineContent = { Text(folder.name) },
-                    supportingContent = { Text(folder.path) },
-                    trailingContent = {
-                        Action(Icons.Filled.Close, R.string.remove_favorite) {
-                            model.update { it.copy(favorites = it.favorites - folder.path) }
+            if (model.settings.showFavorites) {
+                item {
+                    Text(
+                        stringResource(R.string.favorites),
+                        Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                val favorites = model.settings.favorites.map { File(it) }.sortedBy { it.name.lowercase() }
+                if (favorites.isEmpty()) {
+                    item { Text(stringResource(R.string.no_favorites), Modifier.padding(horizontal = 16.dp)) }
+                }
+                items(favorites) { folder ->
+                    ListItem(
+                        modifier = Modifier.clickable {
+                            if (folder.isDirectory) model.openFolder(folder) else model.say(R.string.cannot_read)
+                        },
+                        leadingContent = { Icon(Icons.Filled.Folder, null) },
+                        headlineContent = { Text(folder.name) },
+                        supportingContent = { Text(folder.path) },
+                        trailingContent = {
+                            Action(Icons.Filled.Close, R.string.remove_favorite) {
+                                model.update { it.copy(favorites = it.favorites - folder.path) }
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     }

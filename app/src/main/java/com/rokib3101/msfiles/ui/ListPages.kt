@@ -3,6 +3,11 @@ package com.rokib3101.msfiles.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -24,9 +29,9 @@ import java.io.File
 private const val MB = 1024L * 1024
 
 @Composable
-fun SearchPage(model: MainViewModel, root: File) {
+fun SearchPage(model: MainViewModel, root: File, initial: Category? = null) {
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<Category?>(null) }
+    var category by remember { mutableStateOf(initial) }
     var minSize by remember { mutableStateOf(0L) }
     var days by remember { mutableStateOf(0) }
     var results by remember { mutableStateOf<List<Entry>?>(null) }
@@ -44,7 +49,8 @@ fun SearchPage(model: MainViewModel, root: File) {
         searching = true
         results = withContext(Dispatchers.IO) {
             val after = if (days == 0) 0L else System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
-            Scanner.search(root, query.trim(), category, minSize, hidden, modifiedAfter = after) { !isActive }
+            val found = Scanner.search(root, query.trim(), category, minSize, hidden, modifiedAfter = after) { !isActive }
+            if (query.isBlank()) found.sortedByDescending { it.modified } else found
         }
         searching = false
     }
@@ -54,8 +60,19 @@ fun SearchPage(model: MainViewModel, root: File) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true,
                 placeholder = { Text(stringResource(R.string.search_hint)) },
-                modifier = Modifier.fillMaxWidth().padding(12.dp)
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { model.remember(query) })
             )
+            val recent = model.settings.recentSearches
+            if (query.isBlank() && recent.isNotEmpty()) {
+                Chips {
+                    recent.forEach { text -> SuggestionChip({ query = text }, { Text(text) }) }
+                    TextButton(onClick = { model.update { it.copy(recentSearches = emptyList()) } }) {
+                        Text(stringResource(R.string.clear_history))
+                    }
+                }
+            }
             Chips {
                 FilterChip(category == null, { category = null }, { Text(stringResource(R.string.all_types)) })
                 Category.entries.forEach {
@@ -85,12 +102,23 @@ fun SearchPage(model: MainViewModel, root: File) {
             if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
             val found = results
             if (found != null && found.isEmpty()) Message(R.string.no_results)
-            LazyColumn {
-                items(found.orEmpty(), key = { it.file.path }) { entry ->
-                    FileRow(
-                        entry, selected = false, onClick = { model.open(entry.file) },
-                        onLongClick = { entry.file.parentFile?.let { model.openFolder(it) } }, showPath = true
-                    )
+            val open = { entry: Entry -> model.remember(query); model.open(entry.file) }
+            val reveal = { entry: Entry -> entry.file.parentFile?.let { model.openFolder(it) }; Unit }
+            if (model.settings.grid) {
+                LazyVerticalGrid(GridCells.Adaptive(LocalThumbs.current.column)) {
+                    items(found.orEmpty().size) { index ->
+                        val entry = found.orEmpty()[index]
+                        FileCell(entry, false, { open(entry) }, { reveal(entry) })
+                    }
+                }
+            } else {
+                LazyColumn {
+                    items(found.orEmpty(), key = { it.file.path }) { entry ->
+                        FileRow(
+                            entry, selected = false, onClick = { open(entry) },
+                            onLongClick = { reveal(entry) }, showPath = true
+                        )
+                    }
                 }
             }
         }

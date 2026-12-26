@@ -304,4 +304,62 @@ class CoreTest {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Checksum.sha256(fresh))
         assertNull(Checksum.sha256(fresh) { true })
     }
+
+    private fun tar(t: File, name: String, vararg args: String): File {
+        val archive = File(t, name)
+        val process = ProcessBuilder(listOf("tar", "-cf", archive.path) + args).directory(t).start()
+        assertEquals(0, process.waitFor())
+        return archive
+    }
+
+    @Test fun tarAndTarGzExtractWithLongNames() {
+        val t = temp()
+        val long = "n".repeat(130) + ".txt"
+        t.file("src/a.txt", "A")
+        t.file("src/sub/$long", "L".repeat(1000))
+        for (archive in listOf(tar(t, "one.tar", "--format=gnu", "src"),
+                               tar(t, "two.tar.gz", "-z", "--format=posix", "src"))) {
+            val out = TarOps.extract(archive, t)!!
+            assertEquals("A", File(out, "src/a.txt").readText())
+            assertEquals(1000L, File(out, "src/sub/$long").length())
+        }
+    }
+
+    @Test fun tarRejectsEscapesAndDamage() {
+        val t = temp()
+        t.file("evil.txt")
+        t.dir("in")
+        val archive = File(t, "evil.tar")
+        ProcessBuilder("tar", "-cPf", archive.path, "../evil.txt").directory(File(t, "in")).start().waitFor()
+        File(t, "evil.txt").delete()
+        assertTrue(runCatching { TarOps.extract(archive, File(t, "in")) }.isFailure)
+        assertTrue(!File(t, "evil.txt").exists())
+        assertTrue(!File(t, "in/evil").exists())
+        val junk = t.file("junk.tar", "x".repeat(2000))
+        assertTrue(runCatching { TarOps.extract(junk, t) }.isFailure)
+        assertTrue(!File(t, "junk").exists())
+    }
+
+    @Test fun organizerNeverOverwritesAndCanUndo() {
+        val t = temp()
+        t.file("a.jpg", "new")
+        t.file("Images/a.jpg", "old")
+        t.file("half.crdownload")
+        val done = Organizer.apply(Organizer.plan(t))
+        assertEquals("old", File(t, "Images/a.jpg").readText())
+        assertEquals("new", File(t, "Images/a (1).jpg").readText())
+        assertTrue(File(t, "half.crdownload").exists())
+        assertEquals(1, Organizer.undo(done))
+        assertEquals("new", File(t, "a.jpg").readText())
+    }
+
+    @Test fun onlyCleanMovesCanBeUndone() {
+        val t = temp()
+        t.file("a/x.txt")
+        t.file("a/y.txt", "new")
+        t.file("b/y.txt", "old")
+        val r = FileOps(onConflict = { _, _ -> Conflict.REPLACE })
+            .move(listOf(File(t, "a/x.txt"), File(t, "a/y.txt")), File(t, "b"))
+        assertEquals(listOf("x.txt"), r.moved.map { it.target.name })
+    }
 }

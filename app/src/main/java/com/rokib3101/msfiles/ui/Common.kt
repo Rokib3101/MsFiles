@@ -29,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,12 +86,19 @@ data class ThumbStyle(val enabled: Boolean = true, val level: Int = 1) {
 
 val LocalThumbs = compositionLocalOf { ThumbStyle() }
 
+val LocalFolderColors = compositionLocalOf { emptyMap<String, Int>() }
+
+val FolderPalette = listOf(
+    Color(0xFFC98A00), Color(0xFF2E7D32), Color(0xFF1565C0), Color(0xFF7B1FA2), Color(0xFFC62828)
+)
+
 @Composable
 fun FileIcon(entry: Entry, size: Dp) {
     val fallback = @Composable {
         Icon(
             iconFor(entry), contentDescription = null, modifier = Modifier.size(size),
-            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary
+            tint = if (entry.isDirectory) LocalFolderColors.current[entry.file.path]
+                ?.let { FolderPalette.getOrNull(it) } ?: MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -233,13 +241,24 @@ fun Chips(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun NameDialog(title: Int, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+fun NameDialog(
+    title: Int,
+    initial: String,
+    onDismiss: () -> Unit,
+    warnExtension: Boolean = false,
+    onDone: (String) -> Unit
+) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
         text = {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.name)) }, singleLine = true)
+            Column {
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.name)) }, singleLine = true)
+                if (warnExtension && FileTypes.extension(name) != FileTypes.extension(initial)) {
+                    Text(stringResource(R.string.extension_warning), color = MaterialTheme.colorScheme.error)
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = { onDone(name); onDismiss() }, enabled = name.isNotBlank()) {
@@ -295,6 +314,15 @@ fun DetailsDialog(file: File, onDismiss: () -> Unit) {
         }
     }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val app by produceState<Pair<String, String>?>(null, file) {
+        value = withContext(Dispatchers.IO) {
+            if (FileTypes.category(file.name) != Category.APK) null else runCatching {
+                context.packageManager.getPackageArchiveInfo(file.path, 0)
+                    ?.let { it.packageName to it.versionName.orEmpty() }
+            }.getOrNull()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.details)) },
@@ -309,6 +337,10 @@ fun DetailsDialog(file: File, onDismiss: () -> Unit) {
                 if (file.isFile) Detail(R.string.type, Device.mimeType(file))
                 Detail(R.string.modified, dateText(file.lastModified()))
                 dimensions?.let { Detail(R.string.dimensions, it) }
+                app?.let {
+                    Detail(R.string.package_name, it.first)
+                    Detail(R.string.app_version, it.second)
+                }
                 if (file.isFile) {
                     val value = hash
                     when {

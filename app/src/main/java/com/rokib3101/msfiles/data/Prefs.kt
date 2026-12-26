@@ -23,7 +23,17 @@ data class Settings(
     val compact: Boolean = false,
     val thumbnails: Boolean = true,
     /** 0 small, 1 medium, 2 large. */
-    val thumbnailSize: Int = 1
+    val thumbnailSize: Int = 1,
+    /** Folder the Browse tab starts in; empty means internal storage. */
+    val startFolder: String = "",
+    val showQuick: Boolean = true,
+    val showCategories: Boolean = true,
+    val showFavorites: Boolean = true,
+    val dynamicColor: Boolean = false,
+    val folderColors: Map<String, Int> = emptyMap(),
+    /** Folders that keep their own sort order. */
+    val folderSorts: Map<String, Pair<SortBy, Boolean>> = emptyMap(),
+    val recentSearches: List<String> = emptyList()
 )
 
 class Prefs(context: Context) {
@@ -42,7 +52,22 @@ class Prefs(context: Context) {
         readerFontSize = prefs.getInt("readerFontSize", 24),
         compact = prefs.getBoolean("compact", false),
         thumbnails = prefs.getBoolean("thumbnails", true),
-        thumbnailSize = prefs.getInt("thumbnailSize", 1).coerceIn(0, 2)
+        thumbnailSize = prefs.getInt("thumbnailSize", 1).coerceIn(0, 2),
+        startFolder = prefs.getString("startFolder", "").orEmpty(),
+        showQuick = prefs.getBoolean("showQuick", true),
+        showCategories = prefs.getBoolean("showCategories", true),
+        showFavorites = prefs.getBoolean("showFavorites", true),
+        dynamicColor = prefs.getBoolean("dynamicColor", false),
+        folderColors = prefs.getStringSet("folderColors", emptySet()).orEmpty().mapNotNull {
+            val color = it.substringBefore('|').toIntOrNull() ?: return@mapNotNull null
+            it.substringAfter('|') to color
+        }.toMap(),
+        folderSorts = prefs.getStringSet("folderSorts", emptySet()).orEmpty().mapNotNull {
+            val parts = it.split('|', limit = 3)
+            val by = SortBy.entries.getOrNull(parts[0].toIntOrNull() ?: -1) ?: return@mapNotNull null
+            if (parts.size < 3) null else parts[2] to (by to (parts[1] == "true"))
+        }.toMap(),
+        recentSearches = prefs.getString("searches", "").orEmpty().split('\n').filter { it.isNotBlank() }
     )
 
     fun save(s: Settings) {
@@ -60,6 +85,17 @@ class Prefs(context: Context) {
             .putBoolean("compact", s.compact)
             .putBoolean("thumbnails", s.thumbnails)
             .putInt("thumbnailSize", s.thumbnailSize)
+            .putString("startFolder", s.startFolder)
+            .putBoolean("showQuick", s.showQuick)
+            .putBoolean("showCategories", s.showCategories)
+            .putBoolean("showFavorites", s.showFavorites)
+            .putBoolean("dynamicColor", s.dynamicColor)
+            .putStringSet("folderColors", s.folderColors.map { "${it.value}|${it.key}" }.toSet())
+            .putStringSet(
+                "folderSorts",
+                s.folderSorts.map { "${it.value.first.ordinal}|${it.value.second}|${it.key}" }.toSet()
+            )
+            .putString("searches", s.recentSearches.joinToString("\n"))
             .apply()
     }
 }
@@ -70,6 +106,15 @@ class ReadingPositions(context: Context) {
 
     fun position(path: String): Int = prefs.getInt(path, 0)
     fun last(): String? = prefs.getString("last:", null)
+
+    fun bookmarks(path: String): List<Int> =
+        prefs.getStringSet("marks:$path", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.sorted()
+
+    fun toggleBookmark(path: String, position: Int) {
+        val marks = bookmarks(path).toMutableSet()
+        if (!marks.remove(position)) marks.add(position)
+        prefs.edit().putStringSet("marks:$path", marks.map { it.toString() }.toSet()).apply()
+    }
 
     fun save(path: String, position: Int) {
         prefs.edit().putInt(path, position).putString("last:", path).apply()

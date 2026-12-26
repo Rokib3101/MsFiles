@@ -41,14 +41,13 @@ fun BrowseScreen(model: MainViewModel) {
     val directory = model.directory ?: return
     val settings = model.settings
     val revision by model.operations.revision.collectAsState()
-    val listing by produceState<Listing?>(
-        null, directory, settings.showHidden, settings.sortBy, settings.ascending, revision
-    ) {
+    val order = model.sortFor(directory)
+    val listing by produceState<Listing?>(null, directory, settings.showHidden, order, revision) {
         value = withContext(Dispatchers.IO) {
             val entries = directory.listFiles()?.filter {
                 !it.name.startsWith(".msfiles-") && it.name != Trash.DIR && it.name != Vault.DIR && (settings.showHidden || !it.name.startsWith("."))
             }?.map { Entry.of(it) }
-            Listing(directory, entries?.let { Sorting.sort(it, settings.sortBy, settings.ascending) })
+            Listing(directory, entries?.let { Sorting.sort(it, order.first, order.second) })
         }
         if (model.selection.any { !it.exists() }) {
             model.selection = model.selection.filter { it.exists() }.toSet()
@@ -60,6 +59,18 @@ fun BrowseScreen(model: MainViewModel) {
     Column(Modifier.fillMaxSize()) {
         if (selecting) SelectionBar(model, current?.entries.orEmpty())
         else FolderBar(model, directory, current?.entries.orEmpty())
+        if (model.folderTabs.size > 1) {
+            ScrollableTabRow(selectedTabIndex = model.folderTab, edgePadding = 0.dp) {
+                model.folderTabs.forEachIndexed { index, folder ->
+                    val shown = if (index == model.folderTab) directory else folder
+                    Tab(
+                        selected = index == model.folderTab,
+                        onClick = { model.switchTab(index) },
+                        text = { Text(shown.name, maxLines = 1) }
+                    )
+                }
+            }
+        }
         Breadcrumbs(model, directory)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val entries = current?.entries
@@ -152,6 +163,9 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
     var sortMenu by remember { mutableStateOf(false) }
     var create by remember { mutableStateOf<Boolean?>(null) } // true = folder
     val favorite = directory.path in settings.favorites
+    val order = model.sortFor(directory)
+    var goTo by remember { mutableStateOf(false) }
+    var organizing by remember { mutableStateOf(false) }
 
     TopAppBar(
         title = {
@@ -179,13 +193,16 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
                         SortBy.NAME to R.string.sort_name, SortBy.DATE to R.string.sort_date,
                         SortBy.SIZE to R.string.sort_size, SortBy.TYPE to R.string.sort_type
                     ).forEach { (by, label) ->
-                        MenuItem(label, checked = settings.sortBy == by) {
-                            sortMenu = false; model.update { it.copy(sortBy = by) }
+                        MenuItem(label, checked = order.first == by) {
+                            sortMenu = false; model.setSort(directory, by, order.second)
                         }
                     }
                     HorizontalDivider()
-                    MenuItem(R.string.ascending, checked = settings.ascending) {
-                        sortMenu = false; model.update { it.copy(ascending = !it.ascending) }
+                    MenuItem(R.string.ascending, checked = order.second) {
+                        sortMenu = false; model.setSort(directory, order.first, !order.second)
+                    }
+                    MenuItem(R.string.only_this_folder, checked = directory.path in settings.folderSorts) {
+                        sortMenu = false; model.toggleFolderSort(directory)
                     }
                 }
             }
@@ -201,6 +218,20 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
                         menu = false; model.update { it.copy(compact = !it.compact, grid = false) }
                     }
                     MenuItem(R.string.add_to_home_screen) { menu = false; model.pinFolder(directory) }
+                    MenuItem(R.string.open_new_tab) { menu = false; model.newTab(directory) }
+                    if (model.folderTabs.size > 1) {
+                        MenuItem(R.string.close_tab) { menu = false; model.closeTab() }
+                    }
+                    MenuItem(R.string.go_to_path) { menu = false; goTo = true }
+                    MenuItem(R.string.start_folder, checked = settings.startFolder == directory.path) {
+                        menu = false
+                        model.update {
+                            it.copy(startFolder = if (it.startFolder == directory.path) "" else directory.path)
+                        }
+                    }
+                    if (model.volumes.none { it.root == directory }) {
+                        MenuItem(R.string.organize) { menu = false; organizing = true }
+                    }
                     MenuItem(R.string.show_hidden, checked = settings.showHidden) {
                         menu = false; model.update { it.copy(showHidden = !it.showHidden) }
                     }
@@ -218,6 +249,8 @@ private fun FolderBar(model: MainViewModel, directory: File, entries: List<Entry
             onDismiss = { create = null }
         ) { model.create(it, isFolder) }
     }
+    if (goTo) NameDialog(R.string.go_to_path, directory.path, onDismiss = { goTo = false }) { model.goTo(it) }
+    if (organizing) OrganizeDialog(model, directory) { organizing = false }
 }
 
 @Composable
@@ -242,6 +275,8 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
     var renaming by remember { mutableStateOf<File?>(null) }
     var batch by remember { mutableStateOf<List<File>?>(null) }
     var locking by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf<Boolean?>(null) } // true = move
+    var coloring by remember { mutableStateOf<File?>(null) }
     var details by remember { mutableStateOf<File?>(null) }
 
     fun hold(move: Boolean) {
@@ -263,6 +298,12 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
                     MenuItem(R.string.invert_selection) {
                         menu = false
                         model.selection = entries.map { it.file }.toSet() - model.selection
+                    }
+                    MenuItem(R.string.copy_to) { menu = false; sending = false }
+                    MenuItem(R.string.move_to) { menu = false; sending = true }
+                    if (single?.isDirectory == true) {
+                        MenuItem(R.string.folder_color) { menu = false; coloring = single }
+                        MenuItem(R.string.open_new_tab) { menu = false; model.newTab(single) }
                     }
                     if (files.any { it.isFile }) {
                         MenuItem(R.string.share) { menu = false; model.share(files) }
@@ -313,7 +354,36 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
         )
     }
     renaming?.let { file ->
-        NameDialog(R.string.rename, file.name, onDismiss = { renaming = null }) { model.rename(file, it) }
+        NameDialog(
+            R.string.rename, file.name, onDismiss = { renaming = null }, warnExtension = file.isFile
+        ) { model.rename(file, it) }
+    }
+    sending?.let { move ->
+        model.directory?.let { start ->
+            FolderPicker(model, start, { sending = null }, R.string.choose_this) { model.transferTo(files, it, move) }
+        }
+    }
+    coloring?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { coloring = null },
+            title = { Text(stringResource(R.string.folder_color)) },
+            text = {
+                Row {
+                    FolderPalette.forEachIndexed { index, color ->
+                        IconButton(onClick = {
+                            model.update { it.copy(folderColors = it.folderColors + (folder.path to index)) }
+                            coloring = null
+                        }) { Icon(Icons.Filled.Folder, "${index + 1}", tint = color) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.update { it.copy(folderColors = it.folderColors - folder.path) }
+                    coloring = null
+                }) { Text(stringResource(R.string.default_color)) }
+            }
+        )
     }
     details?.let { DetailsDialog(it) { details = null } }
 }

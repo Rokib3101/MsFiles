@@ -19,6 +19,10 @@ import com.rokib3101.msfiles.core.Category
 import com.rokib3101.msfiles.core.DuplicateGroup
 import com.rokib3101.msfiles.core.Duplicates
 import com.rokib3101.msfiles.core.RenameStep
+import com.rokib3101.msfiles.core.Organizer
+import com.rokib3101.msfiles.core.Placement
+import com.rokib3101.msfiles.core.SortBy
+import com.rokib3101.msfiles.core.TarOps
 import com.rokib3101.msfiles.core.Trash
 import com.rokib3101.msfiles.core.TrashItem
 import com.rokib3101.msfiles.core.Sorting
@@ -53,7 +57,8 @@ sealed interface Page {
     data class Pdf(val file: File) : Page
     data class Text(val file: File) : Page
     data class Zip(val file: File) : Page
-    data class Search(val root: File) : Page
+    data class Search(val root: File, val category: Category? = null) : Page
+    data class Tar(val file: File) : Page
     data object Large : Page
     data object Recent : Page
     data class Reader(val file: File) : Page
@@ -113,7 +118,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!hasAccess) return
         volumes = Device.volumes(context)
         val current = directory
-        if (current == null || !current.isDirectory) directory = volumes.first().root
+        if (current == null || !current.isDirectory) {
+            val start = File(settings.startFolder)
+            directory = if (settings.startFolder.isNotEmpty() && start.isDirectory) start else volumes.first().root
+        }
         openPendingFolder()
         val days = settings.trashDays
         if (days > 0 && !operations.busy) {
@@ -162,6 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             FileTypes.category(file.name) == Category.AUDIO -> Page.Media(file, audio = true)
             FileTypes.isPdf(file) -> Page.Pdf(file)
             FileTypes.isZip(file) -> Page.Zip(file)
+            TarOps.isTar(file.name) -> Page.Tar(file)
             FileTypes.isText(file) -> Page.Text(file)
             else -> null
         }
@@ -199,6 +208,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             selection = emptySet()
             operations.changed()
+            operations.notify(getApplication<Application>().getString(R.string.renamed)) {
+                if (FileOps.renameTo(renamed, file.name) == null) say(R.string.error_name)
+                else {
+                    operations.scanMedia(listOf(file, renamed))
+                    operations.changed()
+                }
+            }
         }
     }
 
@@ -266,7 +282,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 operations.notify(context.getString(R.string.error_name))
             } else {
                 operations.scanMedia(steps.map { it.file } + renamed)
-                operations.notify(context.getString(R.string.result, renamed.size, 0, 0))
+                val back = steps.filter { it.newName != it.file.name }.zip(renamed)
+                    .map { (step, file) -> RenameStep(file, step.file.name, true) }
+                operations.notify(context.getString(R.string.result, renamed.size, 0, 0)) { batchRename(back) }
             }
         }
         if (started) selection = emptySet()
@@ -425,15 +443,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var pendingFolder: String? = null
 
     private fun openPendingFolder() {
-        val folder = File(pendingFolder ?: return)
+        val path = pendingFolder ?: return
         pendingFolder = null
-        // Any app can send this path, so only open ordinary folders on the device's storage.
+        goTo(path)
+    }
+
+    /** Only ordinary folders on the device's storage; the path may come from another app. */
+    fun goTo(path: String) {
+        val folder = File(path.trim())
         val allowed = folder.isDirectory && volumes.any { volume ->
             FileOps.isInside(folder, volume.root) &&
                 !FileOps.isInside(folder, File(volume.root, Vault.DIR)) &&
                 !FileOps.isInside(folder, Trash.dir(volume.root))
         }
         if (allowed) openFolder(folder.canonicalFile) else say(R.string.cannot_read)
+    }
+
+    /** Folders held by the tab strip. The current tab's folder is [directory]. */
+    var folderTabs by mutableStateOf(listOf<File>())
+        private set
+    var folderTab by mutableStateOf(0)
+        private set
+
+    private fun savedTabs(): List<File> {
+        val current = directory ?: return folderTabs
+        if (folderTabs.isEmpty()) return listOf(current)
+        return folderTabs.mapIndexed { i, folder -> if (i == folderTab) current else folder }
+    }
+
+    fun newTab(folder: File) {
+        val tabs = savedTabs() + folder
+        folderTabs = tabs
+        folderTab = tabs.lastIndex
+        openFolder(folder)
+    }
+
+    fun switchTab(index: Int) {
+        val tabs = savedTabs()
+        val folder = tabs.getOrNull(index) ?: return
+        folderTabs = tabs
+        folderTab = index
+        openFolder(folder)
+    }
+
+    fun closeTab() {
+        val tabs = savedTabs().filterIndexed { i, _ -> i != folderTab }
+        if (tabs.isEmpty()) return
+        folderTab = folderTab.coerceAtMost(tabs.lastIndex)
+        folderTabs = if (tabs.size == 1) emptyList() else tabs
+        openFolder(tabs[folderTab])
+        if (tabs.size == 1) folderTab = 0
+    }
+
+    fun sortFor(folder: File): Pair<SortBy, Boolean> =
+        settings.folderSorts[folder.path] ?: (settings.sortBy to settings.ascending)
+
+    fun setSort(folder: File, by: SortBy, ascending: Boolean) = update {
+        if (folder.path in it.folderSorts) it.copy(folderSorts = it.folderSorts + (folder.path to (by to ascending)))
+        else it.copy(sortBy = by, ascending = ascending)
+    }
+
+    fun toggleFolderSort(folder: File) {
+        val current = sortFor(folder)
+        update {
+            if (folder.path in it.folderSorts) it.copy(folderSorts = it.folderSorts - folder.path)
+            else it.copy(folderSorts = it.folderSorts + (folder.path to current))
+        }
+    }
+
+    fun remember(query: String) {
+        val text = query.trim()
+        if (text.isEmpty()) return
+        update { it.copy(recentSearches = (listOf(text) + (it.recentSearches - text)).take(8)) }
+    }
+
+    fun transferTo(files: List<File>, folder: File, move: Boolean) {
+        if (operations.transfer(files, folder, move)) selection = emptySet()
+    }
+
+    fun organize(placements: List<Placement>) {
+        val context = getApplication<Application>()
+        operations.run { isCancelled, _ ->
+            val done = Organizer.apply(placements, isCancelled)
+            operations.scanMedia(done.flatMap { listOf(it.file, it.target) })
+            operations.notify(
+                context.getString(R.string.result, done.size, 0, placements.size - done.size),
+                if (done.isEmpty()) null else ({ operations.undoMoves(done); Unit })
+            )
+        }
+    }
+
+    fun extractTar(archive: File, destination: File? = null) {
+        val parent = destination ?: archive.parentFile ?: return
+        val context = getApplication<Application>()
+        val started = operations.run { isCancelled, progress ->
+            try {
+                val folder = TarOps.extract(archive, parent, isCancelled = isCancelled) { progress(it, null) }
+                if (folder != null) {
+                    operations.scanMedia(folder.walkTopDown().filter { it.isFile }.take(500).toList())
+                    operations.notify(context.getString(R.string.archive_saved, folder.name))
+                }
+            } catch (e: Exception) {
+                operations.notify(context.getString(R.string.error_archive))
+            }
+        }
+        if (started) openFolder(parent)
     }
 
     fun pinFolder(folder: File) {

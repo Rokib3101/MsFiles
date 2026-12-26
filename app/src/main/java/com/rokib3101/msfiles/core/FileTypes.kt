@@ -14,7 +14,7 @@ object FileTypes {
         "sh", "sql", "gradle", "php", "rs", "go", "dart", "swift", "srt", "vtt"
     )
     private val office = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub")
-    private val archive = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
+    private val archive = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz")
 
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
 

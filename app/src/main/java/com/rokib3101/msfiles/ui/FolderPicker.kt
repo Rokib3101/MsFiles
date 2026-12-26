@@ -18,11 +18,17 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun FolderPicker(model: MainViewModel, start: File, onDismiss: () -> Unit, onPick: (File) -> Unit) {
+fun FolderPicker(
+    model: MainViewModel,
+    start: File,
+    onDismiss: () -> Unit,
+    confirm: Int = R.string.extract_here,
+    onPick: (File) -> Unit
+) {
     var folder by remember { mutableStateOf(start) }
     val children by produceState(emptyList<File>(), folder) {
         value = withContext(Dispatchers.IO) {
-            folder.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
+            folder.listFiles { f: File -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
                 .sortedBy { it.name.lowercase() }
         }
     }
@@ -62,7 +68,7 @@ fun FolderPicker(model: MainViewModel, start: File, onDismiss: () -> Unit, onPic
         },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onPick(folder) }) {
-                Text(stringResource(R.string.extract_here))
+                Text(stringResource(confirm))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }

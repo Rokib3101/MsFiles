@@ -1,5 +1,6 @@
 package com.rokib3101.msfiles.ui
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +54,16 @@ fun SettingsScreen(model: MainViewModel) {
                     )
                 }
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Toggle(R.string.dynamic_color, model.settings.dynamicColor) { on ->
+                    model.update { it.copy(dynamicColor = on) }
+                }
+            }
+            Toggle(R.string.section_quick, model.settings.showQuick) { on -> model.update { it.copy(showQuick = on) } }
+            Toggle(R.string.section_categories, model.settings.showCategories) { on ->
+                model.update { it.copy(showCategories = on) }
+            }
+            Toggle(R.string.favorites, model.settings.showFavorites) { on -> model.update { it.copy(showFavorites = on) } }
             Text(stringResource(R.string.grid_columns), Modifier.padding(16.dp))
             Chips {
                 listOf(0, 2, 3, 4, 5, 6).forEach { count ->
