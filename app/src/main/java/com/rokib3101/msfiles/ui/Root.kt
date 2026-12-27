@@ -178,7 +178,10 @@ private fun Main(model: MainViewModel) {
                 Page.RecycleBin -> RecycleBinPage(model)
                 Page.DuplicateFiles -> DuplicatesPage(model)
                 Page.LockedFolder -> VaultPage(model)
-                Page.Cleanup -> CleanupPage(model)
+                Page.Clean -> CleanHubPage(model)
+                is Page.Cleanup -> CleanupPage(model, page.days)
+                Page.Starred -> StarredPage(model)
+                Page.HiddenSuggestions -> HiddenSuggestionsPage(model)
                 is Page.Sizes -> SizesPage(model, page.root)
                 is Page.Pdf -> PdfViewer(model, page.file)
                 is Page.Text -> TextViewer(model, page.file)
@@ -196,7 +199,7 @@ private fun Main(model: MainViewModel) {
                     when (model.tab) {
                         Tab.HOME -> HomeScreen(model)
                         Tab.BROWSE -> BrowseScreen(model)
-                        Tab.SETTINGS -> SettingsScreen(model, onHome = { model.tab = Tab.HOME })
+                        Tab.SETTINGS -> SettingsScreen(model)
                     }
                 }
             }

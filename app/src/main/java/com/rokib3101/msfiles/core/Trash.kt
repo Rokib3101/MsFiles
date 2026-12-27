@@ -25,6 +25,9 @@ object Trash {
 
     fun dir(volume: File) = File(volume, DIR)
 
+    /** Bytes held by the recycle bin of one storage volume. */
+    fun size(volume: File): Long = Scanner.folderSize(dir(volume))
+
     fun canTrash(file: File, volume: File): Boolean =
         file.exists() && !FileOps.isLink(file) &&
             FileOps.isInside(file, volume) && !FileOps.isInside(volume, file) &&

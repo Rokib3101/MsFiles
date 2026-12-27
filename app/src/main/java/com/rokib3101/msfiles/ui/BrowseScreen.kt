@@ -290,7 +290,8 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
         actions = {
             Action(Icons.Filled.ContentCopy, R.string.copy) { hold(false) }
             Action(Icons.Filled.ContentCut, R.string.cut) { hold(true) }
-            Action(Icons.Filled.Delete, R.string.delete) { deleting = true }
+            // The recycle bin makes this safe: it moves at once, and the message offers Undo.
+            Action(Icons.Filled.Delete, R.string.delete) { model.delete(files, permanent = false) }
             Action(Icons.Filled.SelectAll, R.string.select_all) { model.selection = entries.map { it.file }.toSet() }
             Box {
                 Action(Icons.Filled.MoreVert, R.string.more) { menu = true }
@@ -299,6 +300,7 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
                         menu = false
                         model.selection = entries.map { it.file }.toSet() - model.selection
                     }
+                    MenuItem(R.string.delete_forever) { menu = false; deleting = true }
                     MenuItem(R.string.copy_to) { menu = false; sending = false }
                     MenuItem(R.string.move_to) { menu = false; sending = true }
                     if (single?.isDirectory == true) {
@@ -338,7 +340,19 @@ private fun SelectionBar(model: MainViewModel, entries: List<Entry>) {
             }
         }
     )
-    if (deleting) DeleteDialog(files.size, { deleting = false }) { model.delete(files, it) }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(stringResource(R.string.delete_title, files.size)) },
+            text = { Text(stringResource(R.string.delete_warning)) },
+            confirmButton = {
+                TextButton(onClick = { deleting = false; model.delete(files, permanent = true) }) {
+                    Text(stringResource(R.string.delete_forever), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     batch?.let { BatchRenameDialog(model, it) { batch = null } }
     if (locking) {
         AlertDialog(

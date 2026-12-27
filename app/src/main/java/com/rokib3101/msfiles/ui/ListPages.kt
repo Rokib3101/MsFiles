@@ -1,5 +1,6 @@
 package com.rokib3101.msfiles.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +14,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rokib3101.msfiles.MainViewModel
@@ -33,14 +36,21 @@ fun SearchPage(model: MainViewModel, root: File, initial: Category? = null) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(initial) }
     var minSize by remember { mutableStateOf(0L) }
+    var maxSize by remember { mutableStateOf(0L) }
+    var extensionText by remember { mutableStateOf("") }
     var days by remember { mutableStateOf(0) }
     var results by remember { mutableStateOf<List<Entry>?>(null) }
     var searching by remember { mutableStateOf(false) }
     val revision by model.operations.revision.collectAsState()
     val hidden = model.settings.showHidden
+    val smart = model.settings.smartSearch
+    val focus = remember { FocusRequester() }
+    // Opened from the search bar or a folder: ready to type. Opened from a category: show the list.
+    LaunchedEffect(Unit) { if (initial == null) runCatching { focus.requestFocus() } }
 
-    LaunchedEffect(query, category, minSize, days, hidden, revision) {
-        if (query.isBlank() && category == null && minSize == 0L && days == 0) {
+    val extensions = extensionText.split(',', ' ', ';').map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.toSet()
+    LaunchedEffect(query, category, minSize, maxSize, extensions, days, hidden, smart, revision) {
+        if (query.isBlank() && category == null && minSize == 0L && maxSize == 0L && extensions.isEmpty() && days == 0) {
             results = null
             searching = false
             return@LaunchedEffect
@@ -49,7 +59,9 @@ fun SearchPage(model: MainViewModel, root: File, initial: Category? = null) {
         searching = true
         results = withContext(Dispatchers.IO) {
             val after = if (days == 0) 0L else System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
-            val found = Scanner.search(root, query.trim(), category, minSize, hidden, modifiedAfter = after) { !isActive }
+            val found = Scanner.search(
+                root, query.trim(), category, minSize, maxSize, extensions, hidden, modifiedAfter = after, content = smart
+            ) { !isActive }
             if (query.isBlank()) found.sortedByDescending { it.modified } else found
         }
         searching = false
@@ -60,12 +72,12 @@ fun SearchPage(model: MainViewModel, root: File, initial: Category? = null) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true,
                 placeholder = { Text(stringResource(R.string.search_hint)) },
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(12.dp).focusRequester(focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { model.remember(query) })
             )
             val recent = model.settings.recentSearches
-            if (query.isBlank() && recent.isNotEmpty()) {
+            if (!model.settings.pauseHistory && query.isBlank() && recent.isNotEmpty()) {
                 Chips {
                     recent.forEach { text -> SuggestionChip({ query = text }, { Text(text) }) }
                     TextButton(onClick = { model.update { it.copy(recentSearches = emptyList()) } }) {
@@ -89,6 +101,22 @@ fun SearchPage(model: MainViewModel, root: File, initial: Category? = null) {
                     })
                 }
             }
+            Chips {
+                listOf(0L, MB, 10 * MB, 100 * MB).forEach { size ->
+                    FilterChip(maxSize == size, { maxSize = size }, {
+                        Text(
+                            if (size == 0L) stringResource(R.string.no_max_size)
+                            else stringResource(R.string.max_size, sizeText(size))
+                        )
+                    })
+                }
+            }
+            OutlinedTextField(
+                extensionText, { extensionText = it }, singleLine = true,
+                label = { Text(stringResource(R.string.extension_filter)) },
+                placeholder = { Text("pdf, jpg, mp4") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            )
             Chips {
                 listOf(0, 1, 7, 30, 365).forEach { value ->
                     FilterChip(days == value, { days = value }, {
@@ -150,7 +178,6 @@ fun RecentPage(model: MainViewModel) {
 fun LargeFilesPage(model: MainViewModel) {
     val revision by model.operations.revision.collectAsState()
     var chosen by remember { mutableStateOf(setOf<File>()) }
-    var deleting by remember { mutableStateOf(false) }
     val files = remember(model.report, revision) { model.report?.largeFiles.orEmpty().filter { it.file.exists() } }
     val selected = chosen.filter { file -> files.any { it.file == file } }
 
@@ -162,7 +189,9 @@ fun LargeFilesPage(model: MainViewModel) {
         stringResource(R.string.large_files),
         onBack = { model.back() },
         actions = {
-            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) { deleting = true }
+            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) {
+                model.delete(selected, permanent = false); chosen = emptySet()
+            }
         }
     ) {
         Column {
@@ -188,7 +217,33 @@ fun LargeFilesPage(model: MainViewModel) {
             }
         }
     }
-    if (deleting) {
-        DeleteDialog(selected.size, { deleting = false }) { model.delete(selected, it); chosen = emptySet() }
+}
+
+/** Starred folders. */
+@Composable
+fun StarredPage(model: MainViewModel) {
+    val folders = model.settings.favorites.map { File(it) }.sortedBy { it.name.lowercase() }
+    PageScaffold(stringResource(R.string.starred), onBack = { model.back() }) {
+        if (folders.isEmpty()) {
+            Message(R.string.no_favorites)
+        } else {
+            LazyColumn {
+                items(folders, key = { it.path }) { folder ->
+                    ListItem(
+                        modifier = Modifier.clickable {
+                            if (folder.isDirectory) model.openFolder(folder) else model.say(R.string.cannot_read)
+                        },
+                        leadingContent = { Icon(Icons.Filled.Folder, null) },
+                        headlineContent = { Text(folder.name) },
+                        supportingContent = { Text(folder.path) },
+                        trailingContent = {
+                            Action(Icons.Filled.Close, R.string.remove_favorite) {
+                                model.update { it.copy(favorites = it.favorites - folder.path) }
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 }

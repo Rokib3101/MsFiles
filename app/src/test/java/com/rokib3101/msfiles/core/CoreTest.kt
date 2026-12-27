@@ -362,4 +362,45 @@ class CoreTest {
             .move(listOf(File(t, "a/x.txt"), File(t, "a/y.txt")), File(t, "b"))
         assertEquals(listOf("x.txt"), r.moved.map { it.target.name })
     }
+
+    @Test fun smartSearchReadsOnlySmallTextFiles() {
+        val t = temp()
+        t.file("notes.txt", "Remember the Zebra plan")
+        t.file("photo.jpg", "zebra")
+        t.file("big.txt", "zebra" + "x".repeat((Scanner.CONTENT_LIMIT + 10).toInt()))
+        val off = Scanner.search(t, "zebra").map { it.name }
+        assertEquals(emptyList<String>(), off)
+        val on = Scanner.search(t, "zebra", content = true).map { it.name }
+        assertEquals(listOf("notes.txt"), on)
+    }
+
+    @Test fun folderSizeCountsFilesInside() {
+        val t = temp()
+        t.file("a/x.bin", "12345")
+        t.file("a/b/y.bin", "123")
+        assertEquals(8L, Scanner.folderSize(t))
+        assertEquals(5L, Scanner.sizeOf(File(t, "a/x.bin")))
+    }
+
+    @Test fun searchFiltersBySizeRangeAndExtension() {
+        val t = temp()
+        t.file("a.pdf", "x".repeat(10))
+        t.file("b.pdf", "x".repeat(100))
+        t.file("c.jpg", "x".repeat(50))
+        t.dir("folder.pdf")
+        fun names(vararg args: Any?): List<String> = Scanner.search(
+            t, "", null, args[0] as Long, args[1] as Long, args[2] as Set<String>
+        ).map { it.name }.sorted()
+        assertEquals(listOf("b.pdf"), names(20L, 0L, setOf("pdf")))
+        assertEquals(listOf("a.pdf", "c.jpg"), names(0L, 60L, emptySet<String>()))
+        assertEquals(listOf("a.pdf"), names(0L, 60L, setOf("pdf")))
+    }
+
+    @Test fun mergedReportAddsStorages() {
+        val one = ScanReport(mapOf(Category.IMAGE to 5L), emptyList(), emptyList())
+        val two = ScanReport(mapOf(Category.IMAGE to 7L, Category.AUDIO to 1L), emptyList(), emptyList())
+        val merged = Scanner.merge(listOf(one, two))
+        assertEquals(12L, merged.categorySizes[Category.IMAGE])
+        assertEquals(1L, merged.categorySizes[Category.AUDIO])
+    }
 }

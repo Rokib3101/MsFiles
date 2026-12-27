@@ -25,10 +25,9 @@ private const val DAY = 24L * 60 * 60 * 1000
 
 /** Lists empty folders (days = 0) or files not changed for [days]. Nothing is pre-selected. */
 @Composable
-fun CleanupPage(model: MainViewModel) {
-    var days by remember { mutableStateOf(0) }
+fun CleanupPage(model: MainViewModel, initialDays: Int = 0) {
+    var days by remember { mutableStateOf(initialDays) }
     var chosen by remember { mutableStateOf(setOf<File>()) }
-    var deleting by remember { mutableStateOf(false) }
     val revision by model.operations.revision.collectAsState()
     val found by produceState<Pair<Int, List<File>>?>(null, days, revision, model.volumes) {
         value = null
@@ -48,7 +47,12 @@ fun CleanupPage(model: MainViewModel) {
         stringResource(R.string.cleanup),
         onBack = { model.back() },
         actions = {
-            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) { deleting = true }
+            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) {
+                // A folder may have received a file since it was listed.
+                val safe = if (days == 0) selected.filter { Cleanup.isEmptyTree(it) } else selected
+                if (safe.isNotEmpty()) model.delete(safe, permanent = false)
+                chosen = emptySet()
+            }
         }
     ) {
         Column {
@@ -86,14 +90,6 @@ fun CleanupPage(model: MainViewModel) {
                     }
                 }
             }
-        }
-    }
-    if (deleting) {
-        DeleteDialog(selected.size, { deleting = false }) { permanent ->
-            // A folder may have received a file since it was listed.
-            val safe = if (days == 0) selected.filter { Cleanup.isEmptyTree(it) } else selected
-            if (safe.isNotEmpty()) model.delete(safe, permanent)
-            chosen = emptySet()
         }
     }
 }

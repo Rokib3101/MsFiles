@@ -42,6 +42,7 @@ import com.rokib3101.msfiles.data.Settings
 import com.rokib3101.msfiles.data.Volume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -65,7 +66,12 @@ sealed interface Page {
     data object RecycleBin : Page
     data object DuplicateFiles : Page
     data object LockedFolder : Page
-    data object Cleanup : Page
+    /** The Clean page: suggestions that lead to the tools below. */
+    data object Clean : Page
+    /** Empty folders (days = 0) or files not changed for [days] days. */
+    data class Cleanup(val days: Int = 0) : Page
+    data object Starred : Page
+    data object HiddenSuggestions : Page
     data class Sizes(val root: File) : Page
 }
 
@@ -94,6 +100,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var scanning by mutableStateOf(false)
         private set
+    /** The file-change revision the current [report] was made for. */
+    var reportRevision = -1
     var largeThreshold by mutableStateOf(50L * 1024 * 1024)
         private set
     private var scanJob: Job? = null
@@ -224,7 +232,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (operations.transfer(clip.files, folder, clip.move)) clipboard = null
     }
 
+    /** Permanent deletes add to the "saved" total in the menu, counting only what is really gone. */
     fun delete(files: List<File>, permanent: Boolean) {
+        if (permanent) { deleteAndCount(files); return }
         val roots = volumes.map { it.root }
         val started = if (permanent) {
             operations.delete(files)
@@ -234,6 +244,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (started) selection = emptySet()
+    }
+
+    private fun deleteAndCount(files: List<File>) {
+        viewModelScope.launch {
+            val measured = withContext(Dispatchers.IO) { files.map { it to Scanner.sizeOf(it) } }
+            if (!operations.delete(files)) return@launch
+            selection = emptySet()
+            while (operations.busy) delay(250)
+            val freed = withContext(Dispatchers.IO) { measured.filter { !it.first.exists() }.sumOf { it.second } }
+            if (freed > 0) update { it.copy(freedBytes = it.freedBytes + freed) }
+        }
+    }
+
+    /** Empties items from the recycle bin for good; the freed space counts as "saved". */
+    fun purge(items: List<com.rokib3101.msfiles.core.TrashItem>): Boolean {
+        val measured = items.map { it to Scanner.sizeOf(it.file) }
+        if (!operations.purge(items)) return false
+        viewModelScope.launch {
+            while (operations.busy) delay(250)
+            val freed = withContext(Dispatchers.IO) {
+                measured.filter { !it.first.file.exists() }.sumOf { it.second }
+            }
+            if (freed > 0) update { it.copy(freedBytes = it.freedBytes + freed) }
+        }
+        return true
     }
 
     fun loadTrash() {
@@ -513,7 +548,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun remember(query: String) {
         val text = query.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || settings.pauseHistory) return
         update { it.copy(recentSearches = (listOf(text) + (it.recentSearches - text)).take(8)) }
     }
 
@@ -626,12 +661,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scan(threshold: Long = largeThreshold) {
         largeThreshold = threshold
-        val root = volumes.firstOrNull()?.root ?: return
+        val roots = volumes.map { it.root }
+        if (roots.isEmpty()) return
         scanJob?.cancel()
         scanning = true
         scanJob = viewModelScope.launch {
+            // Every storage (internal and SD card) counts, so the sizes add up.
             report = withContext(Dispatchers.IO) {
-                Scanner.scan(root, threshold) { !isActive }.also { ensureActive() }
+                Scanner.merge(roots.map { Scanner.scan(it, threshold) { !isActive } }).also { ensureActive() }
             }
             scanning = false
         }

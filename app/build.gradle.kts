@@ -12,8 +12,8 @@ android {
         applicationId = "com.rokib3101.msfiles"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.8.0"
     }
 
     // Release signing comes only from the environment; no key or password is kept in the project.

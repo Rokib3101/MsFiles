@@ -84,7 +84,7 @@ fun RecycleBinPage(model: MainViewModel) {
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
-                    if (model.operations.purge(list)) chosen = emptySet()
+                    if (model.purge(list)) chosen = emptySet()
                 }) { Text(stringResource(R.string.delete_forever), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } }
@@ -96,7 +96,6 @@ fun RecycleBinPage(model: MainViewModel) {
 fun DuplicatesPage(model: MainViewModel) {
     val revision by model.operations.revision.collectAsState()
     var chosen by remember { mutableStateOf(setOf<File>()) }
-    var deleting by remember { mutableStateOf(false) }
     val groups = remember(model.duplicates, revision) {
         model.duplicates?.map { group -> group.copy(copies = group.copies.filter { it.file.exists() }) }
             ?.filter { it.copies.size > 1 }
@@ -107,7 +106,9 @@ fun DuplicatesPage(model: MainViewModel) {
         stringResource(R.string.duplicates),
         onBack = { model.back() },
         actions = {
-            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) { deleting = true }
+            Action(Icons.Filled.Delete, R.string.delete, enabled = selected.isNotEmpty()) {
+                model.deleteDuplicates(selected, permanent = false); chosen = emptySet()
+            }
         }
     ) {
         Column {
@@ -159,12 +160,6 @@ fun DuplicatesPage(model: MainViewModel) {
                     }
                 }
             }
-        }
-    }
-    if (deleting) {
-        DeleteDialog(selected.size, { deleting = false }) { permanent ->
-            model.deleteDuplicates(selected, permanent)
-            chosen = emptySet()
         }
     }
 }

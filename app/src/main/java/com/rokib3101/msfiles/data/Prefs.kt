@@ -26,9 +26,17 @@ data class Settings(
     val thumbnailSize: Int = 1,
     /** Folder the Browse tab starts in; empty means internal storage. */
     val startFolder: String = "",
-    val showQuick: Boolean = true,
-    val showCategories: Boolean = true,
+    /** Home collections: starred folders and the locked folder. */
     val showFavorites: Boolean = true,
+    val showLocked: Boolean = true,
+    /** When true, searches are neither saved nor shown in the history. */
+    val pauseHistory: Boolean = false,
+    /** Search also looks inside small text files. */
+    val smartSearch: Boolean = true,
+    /** Ids of Clean suggestions the user hid. */
+    val hiddenSuggestions: Set<String> = emptySet(),
+    /** Total size of files permanently deleted with the Clean tools. */
+    val freedBytes: Long = 0L,
     val dynamicColor: Boolean = false,
     val folderColors: Map<String, Int> = emptyMap(),
     /** Folders that keep their own sort order. */
@@ -54,9 +62,12 @@ class Prefs(context: Context) {
         thumbnails = prefs.getBoolean("thumbnails", true),
         thumbnailSize = prefs.getInt("thumbnailSize", 1).coerceIn(0, 2),
         startFolder = prefs.getString("startFolder", "").orEmpty(),
-        showQuick = prefs.getBoolean("showQuick", true),
-        showCategories = prefs.getBoolean("showCategories", true),
         showFavorites = prefs.getBoolean("showFavorites", true),
+        showLocked = prefs.getBoolean("showLocked", true),
+        pauseHistory = prefs.getBoolean("pauseHistory", false),
+        smartSearch = prefs.getBoolean("smartSearch", true),
+        hiddenSuggestions = prefs.getStringSet("hiddenSuggestions", emptySet()).orEmpty().toSet(),
+        freedBytes = prefs.getLong("freedBytes", 0L).coerceAtLeast(0L),
         dynamicColor = prefs.getBoolean("dynamicColor", false),
         folderColors = prefs.getStringSet("folderColors", emptySet()).orEmpty().mapNotNull {
             val color = it.substringBefore('|').toIntOrNull() ?: return@mapNotNull null
@@ -86,9 +97,12 @@ class Prefs(context: Context) {
             .putBoolean("thumbnails", s.thumbnails)
             .putInt("thumbnailSize", s.thumbnailSize)
             .putString("startFolder", s.startFolder)
-            .putBoolean("showQuick", s.showQuick)
-            .putBoolean("showCategories", s.showCategories)
             .putBoolean("showFavorites", s.showFavorites)
+            .putBoolean("showLocked", s.showLocked)
+            .putBoolean("pauseHistory", s.pauseHistory)
+            .putBoolean("smartSearch", s.smartSearch)
+            .putStringSet("hiddenSuggestions", s.hiddenSuggestions)
+            .putLong("freedBytes", s.freedBytes)
             .putBoolean("dynamicColor", s.dynamicColor)
             .putStringSet("folderColors", s.folderColors.map { "${it.value}|${it.key}" }.toSet())
             .putStringSet(

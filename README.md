@@ -1,10 +1,18 @@
 # Ms Files
 
-An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.4.0.
+An offline Android file manager. Package `com.rokib3101.msfiles`, version 1.8.0.
 Kotlin, Jetpack Compose, Material 3. Android 8.0 (API 26) and newer, targets API 36.
 
 **Status:** the file-handling and encryption logic (`core/`) is covered by 28 tests that passed.
 The 1.4 app code has **not yet been compiled or run**.
+
+## New: Home, side menu and Settings in the style of Google Files
+- Home: search bar with a menu button, recent files, Categories with their sizes, Collections (Starred, Locked folder), All storage
+- Side menu: Clean (with total saved), Recycle bin (with size), Settings, Help & feedback
+- Settings: Language, Search (clear / pause history, Smart Search), Clean (hidden suggestions), Browse, Other settings
+- Smart Search also looks inside text files up to 2 MB, on the device only
+- Clean page lists suggestions (large files, duplicates, empty folders, old files, folder sizes) that can be hidden
+- These screens have not been compiled; the new tests are in CoreTest
 
 ## New in 1.4
 - Undo for move, rename and recycle-bin deletes; folder tabs; Copy to / Move to
